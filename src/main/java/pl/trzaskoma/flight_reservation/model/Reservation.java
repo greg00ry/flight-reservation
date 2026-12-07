@@ -8,7 +8,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-import java.security.SecureRandom;
 import java.time.LocalDateTime;
 
 /**
@@ -25,18 +24,17 @@ import java.time.LocalDateTime;
                 columnNames = {"flight_id", "seat_number"}))
 public class Reservation {
 
-    private static final String NUMBER_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // bez 0/O i 1/I
-    private static final int NUMBER_LENGTH = 6;
-    private static final SecureRandom RANDOM = new SecureRandom();
-
     /** ID - używany tylko w bazie danych. */
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    /** Numer widoczny dla klienta (mail, API), np. K7XQ2M. Nadawany automatycznie przy zapisie. */
+    /**
+     * Numer widoczny dla klienta (mail, API), np. K7XQ2M.
+     * Nadaje go ReservationService przez assignReservationNumber() - raz, bez możliwości zmiany.
+     */
     @Setter(AccessLevel.NONE)
-    @Column(nullable = false, unique = true, updatable = false, length = NUMBER_LENGTH)
+    @Column(nullable = false, unique = true, updatable = false, length = 20)
     private String reservationNumber;
 
     @NotNull
@@ -58,18 +56,10 @@ public class Reservation {
         return flight.getDepartureTime().isBefore(LocalDateTime.now());
     }
 
-    @PrePersist
-    void assignReservationNumber() {
-        if (reservationNumber == null) {
-            reservationNumber = generateReservationNumber();
+    public void assignReservationNumber(String reservationNumber) {
+        if (this.reservationNumber != null) {
+            throw new IllegalStateException("Reservation number already assigned: " + this.reservationNumber);
         }
-    }
-
-    static String generateReservationNumber() {
-        StringBuilder sb = new StringBuilder(NUMBER_LENGTH);
-        for (int i = 0; i < NUMBER_LENGTH; i++) {
-            sb.append(NUMBER_ALPHABET.charAt(RANDOM.nextInt(NUMBER_ALPHABET.length())));
-        }
-        return sb.toString();
+        this.reservationNumber = reservationNumber;
     }
 }

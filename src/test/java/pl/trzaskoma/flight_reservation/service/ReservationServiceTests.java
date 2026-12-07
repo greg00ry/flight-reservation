@@ -1,0 +1,125 @@
+package pl.trzaskoma.flight_reservation.service;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import pl.trzaskoma.flight_reservation.exception.FlightAlreadyDepartedException;
+import pl.trzaskoma.flight_reservation.exception.InvalidSeatNumberException;
+import pl.trzaskoma.flight_reservation.exception.SeatAlreadyTakenException;
+import pl.trzaskoma.flight_reservation.model.Flight;
+import pl.trzaskoma.flight_reservation.model.Passenger;
+import pl.trzaskoma.flight_reservation.model.Reservation;
+import pl.trzaskoma.flight_reservation.model.TripType;
+import pl.trzaskoma.flight_reservation.repository.ReservationRepository;
+
+import java.time.LocalDateTime;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class ReservationServiceTests {
+
+    @Mock
+    private ReservationRepository repository;
+
+    @Mock
+    private ReservationNumberGenerator numberGenerator;
+
+    private ReservationService service;
+
+    @BeforeEach
+    void setUp() {
+        service = new ReservationService(repository, numberGenerator);
+    }
+
+    @Test
+    void createsReservationWithGeneratedNumber() {
+        when(numberGenerator.generate()).thenReturn("ABC234");
+        when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Reservation created = service.create(reservation(futureFlight(), 12));
+
+        assertThat(created.getReservationNumber()).isEqualTo("ABC234");
+        verify(repository).save(created);
+    }
+
+    @Test
+    void retriesWhenGeneratedNumberIsAlreadyUsed() {
+        when(numberGenerator.generate()).thenReturn("TAKEN1", "FREE22");
+        when(repository.existsByReservationNumber("TAKEN1")).thenReturn(true);
+        when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Reservation created = service.create(reservation(futureFlight(), 12));
+
+        assertThat(created.getReservationNumber()).isEqualTo("FREE22");
+    }
+
+    @Test
+    void failsAfterTooManyNumberCollisions() {
+        when(numberGenerator.generate()).thenReturn("TAKEN1");
+        when(repository.existsByReservationNumber("TAKEN1")).thenReturn(true);
+
+        assertThatThrownBy(() -> service.create(reservation(futureFlight(), 12)))
+                .isInstanceOf(IllegalStateException.class);
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void rejectsSeatAlreadyTaken() {
+        Flight flight = futureFlight();
+        when(repository.existsByFlightIdAndSeatNumber(flight.getId(), 12)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.create(reservation(flight, 12)))
+                .isInstanceOf(SeatAlreadyTakenException.class)
+                .hasMessageContaining("12")
+                .hasMessageContaining("LO123");
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void rejectsSeatOutsideOfPlane() {
+        assertThatThrownBy(() -> service.create(reservation(futureFlight(), 181)))
+                .isInstanceOf(InvalidSeatNumberException.class);
+        assertThatThrownBy(() -> service.create(reservation(futureFlight(), 0)))
+                .isInstanceOf(InvalidSeatNumberException.class);
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void rejectsReservationForDepartedFlight() {
+        Flight flight = futureFlight();
+        flight.setDepartureTime(LocalDateTime.now().minusHours(1));
+
+        assertThatThrownBy(() -> service.create(reservation(flight, 12)))
+                .isInstanceOf(FlightAlreadyDepartedException.class);
+        verify(repository, never()).save(any());
+    }
+
+    private static Flight futureFlight() {
+        Flight flight = new Flight();
+        flight.setId(1L);
+        flight.setFlightNumber("LO123");
+        flight.setDeparture("Warszawa (WAW)");
+        flight.setArrival("Kraków (KRK)");
+        flight.setDepartureTime(LocalDateTime.now().plusDays(7));
+        flight.setDurationMinutes(55);
+        flight.setTripType(TripType.ONE_WAY);
+        flight.setSeatCount(180);
+        return flight;
+    }
+
+    private static Reservation reservation(Flight flight, int seat) {
+        Reservation reservation = new Reservation();
+        reservation.setFlight(flight);
+        reservation.setPassenger(new Passenger());
+        reservation.setSeatNumber(seat);
+        return reservation;
+    }
+}

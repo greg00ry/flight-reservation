@@ -29,16 +29,18 @@ class ReservationRepositoryTests {
     @Autowired
     private ReservationRepository reservations;
 
+    private static int numberSequence;
+
     @Test
-    void assignsIdAndRandomReservationNumberOnSave() {
+    void savesReservationAndFindsItByNumberAndSeat() {
         Flight flight = flights.save(flight("LO123", LocalDateTime.now().plusDays(7)));
         Passenger passenger = passengers.save(passenger());
 
         Reservation saved = reservations.saveAndFlush(reservation(flight, passenger, 12));
 
         assertThat(saved.getId()).isNotNull();
-        assertThat(saved.getReservationNumber()).matches("[A-Z2-9]{6}");
         assertThat(reservations.findByReservationNumber(saved.getReservationNumber())).isPresent();
+        assertThat(reservations.existsByReservationNumber(saved.getReservationNumber())).isTrue();
         assertThat(reservations.existsByFlightIdAndSeatNumber(flight.getId(), 12)).isTrue();
         assertThat(reservations.existsByFlightIdAndSeatNumber(flight.getId(), 13)).isFalse();
     }
@@ -95,6 +97,7 @@ class ReservationRepositoryTests {
 
     private static Reservation reservation(Flight flight, Passenger passenger, int seat) {
         Reservation reservation = new Reservation();
+        reservation.assignReservationNumber("TEST" + (++numberSequence));
         reservation.setFlight(flight);
         reservation.setPassenger(passenger);
         reservation.setSeatNumber(seat);

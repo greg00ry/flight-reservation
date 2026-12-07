@@ -58,24 +58,51 @@ Powody:
 
 #### Jak generowany jest numer rezerwacji
 
-- 6 losowych znaków z alfabetu bez znaków łatwych do pomylenia (`0`/`O`, `1`/`I`), żeby klient mógł go bez problemu przepisać lub podyktować przez telefon.
-- Generowany przez `SecureRandom`, bo zwykły `Random` jest przewidywalny.
-- Nadawany automatycznie przy pierwszym zapisie (`@PrePersist`), więc rezerwacja nigdy nie trafi do bazy bez numeru.
-- Kolumna ma `unique = true` (baza nie dopuści duplikatu) oraz `updatable = false` (numer raz nadany się nie zmienia), a w kodzie nie ma do niego settera.
-- 6 znaków z 32-znakowego alfabetu daje ponad miliard kombinacji, więc kolizja jest bardzo mało prawdopodobna. Gdyby jednak wystąpiła, zabezpiecza przed nią unikalny indeks.
+Numer nadaje `ReservationService` przy tworzeniu rezerwacji, korzystając z klasy `ReservationNumberGenerator`:
 
-#### Numer miejsca jest w rezerwacji, a nie w locie
+- 6 losowych znaków z alfabetu bez znaków łatwych do pomylenia (`0`/`O`, `1`/`I`), żeby klient mógł numer bez problemu przepisać lub podyktować przez telefon,
+- `SecureRandom` zamiast zwykłego `Random`, który jest przewidywalny,
+- 6 znaków z 32-znakowego alfabetu daje ponad miliard kombinacji.
 
-Treść zadania wymienia „numer miejsca przypisanego do rezerwacji” wśród pól lotu. Jeden lot ma jednak wiele miejsc i wiele rezerwacji, więc jedno pole w locie mogłoby przechowywać tylko jedno miejsce. Dlatego:
+**Unikalność** zapewniają dwa poziomy:
+1. Serwis po wylosowaniu numeru sprawdza w bazie (`existsByReservationNumber`), czy nie jest zajęty, i w razie kolizji losuje ponownie (maksymalnie 5 prób, żeby błąd w generatorze nie skończył się nieskończoną pętlą).
+2. Kolumna ma unikalny indeks, który chroni przed sytuacją, gdy dwie rezerwacje w tej samej chwili wylosują ten sam numer.
 
-- `Flight` przechowuje **liczbę miejsc** (`seatCount`),
-- `Reservation` przechowuje **numer konkretnego miejsca** (`seatNumber`).
+**Niezmienność:** numer nadaje się metodą `assignReservationNumber()`, która rzuca wyjątek przy próbie ponownego nadania. Encja nie ma do niego settera, a kolumna ma `updatable = false`.
+
+#### Dlaczego generator jest w osobnej klasie, a nie w encji
+
+Pierwsza wersja generowała numer w samej encji, w metodzie z `@PrePersist` (wywoływanej przez Hibernate tuż przed zapisem). Przeniosłem to do osobnej klasy `ReservationNumberGenerator`, wstrzykiwanej do `ReservationService`, bo:
+
+1. **Unikalność można sprawdzić w bazie.** W metodzie `@PrePersist` nie wolno wykonywać zapytań do bazy (zabrania tego specyfikacja JPA), więc nie dało się sprawdzić, czy numer jest wolny. Serwis może to zrobić.
+2. **Testowalność.** W testach `ReservationService` generator jest zastępowany atrapą (mockiem) zwracającą znany numer, np. `"ABC234"`. Dzięki temu da się przetestować np. ponowne losowanie po kolizji, co przy losowym numerze w encji byłoby niemożliwe.
+3. **Logika jest widoczna.** Czytając `ReservationService.create()`, od razu widać, skąd bierze się numer. Przy `@PrePersist` działo się to „magicznie” w encji.
+4. **Encja odpowiada za dane, serwis za logikę biznesową.** Generowanie numeru to reguła biznesowa.
+
+#### Dlaczego bez interfejsu
+
+Rozważałem interfejs `ReservationNumberGenerator` z implementacją `RandomReservationNumberGenerator`, żeby format numeru można było wymienić bez zmian w serwisie (zasada odwracania zależności, „D” w SOLID). Zrezygnowałem z niego, bo:
+
+- istnieje tylko jedna implementacja, a interfejs „na zapas” to dodatkowy kod bez realnej korzyści (zasada YAGNI, *You Aren't Gonna Need It*),
+- do testów interfejs nie jest potrzebny, bo Mockito potrafi podmienić zwykłą klasę.
+
+Gdyby pojawiła się potrzeba drugiego formatu numeru, wyodrębnienie interfejsu jest prostą zmianą.
+
+#### Walidacja przy tworzeniu rezerwacji
+
+`ReservationService.create()` przed zapisem sprawdza kolejno:
+
+| Warunek | Wyjątek |
+|---|---|
+| lot już się odbył | `FlightAlreadyDepartedException` |
+| numer miejsca spoza zakresu 1…`seatCount` | `InvalidSeatNumberException` |
+| miejsce jest już zarezerwowane | `SeatAlreadyTakenException` |
 
 #### Ochrona przed podwójną rezerwacją miejsca
 
 Zadanie wymaga sprawdzenia, czy wybrane miejsce nie zostało już zarezerwowane. Zabezpieczenie działa na dwóch poziomach:
 
-1. **W kodzie**: przed zapisem serwis wywołuje `ReservationRepository.existsByFlightIdAndSeatNumber(...)`, żeby zwrócić użytkownikowi czytelny komunikat. *(Serwis jeszcze nie powstał.)*
+1. **W kodzie**: `ReservationService.create()` przed zapisem sprawdza `existsByFlightIdAndSeatNumber(...)` i rzuca `SeatAlreadyTakenException` z czytelnym komunikatem.
 2. **W bazie**: unikalny indeks na parze (`flight_id`, `seat_number`). Samo sprawdzenie w kodzie nie wystarcza: dwie osoby rezerwujące to samo miejsce w tej samej chwili mogłyby obie przejść sprawdzenie, zanim któraś zapisze rezerwację. Indeks w bazie gwarantuje, że zapisze się tylko jedna.
 
 #### Dane pasażera w rezerwacji (relacja zamiast kopii)

@@ -1,0 +1,55 @@
+package pl.trzaskoma.flight_reservation.service;
+
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import pl.trzaskoma.flight_reservation.exception.FlightAlreadyDepartedException;
+import pl.trzaskoma.flight_reservation.exception.InvalidSeatNumberException;
+import pl.trzaskoma.flight_reservation.exception.SeatAlreadyTakenException;
+import pl.trzaskoma.flight_reservation.model.Flight;
+import pl.trzaskoma.flight_reservation.model.Reservation;
+import pl.trzaskoma.flight_reservation.repository.ReservationRepository;
+
+@Service
+@RequiredArgsConstructor
+public class ReservationService {
+
+    static final int MAX_NUMBER_ATTEMPTS = 5;
+
+    private final ReservationRepository reservationRepository;
+    private final ReservationNumberGenerator numberGenerator;
+
+    @Transactional
+    public Reservation create(Reservation reservation) {
+        Flight flight = reservation.getFlight();
+        int seat = reservation.getSeatNumber();
+
+        if (reservation.isFlightDeparted()) {
+            throw new FlightAlreadyDepartedException(flight.getFlightNumber());
+        }
+        if (seat < 1 || seat > flight.getSeatCount()) {
+            throw new InvalidSeatNumberException(flight.getFlightNumber(), seat, flight.getSeatCount());
+        }
+        if (reservationRepository.existsByFlightIdAndSeatNumber(flight.getId(), seat)) {
+            throw new SeatAlreadyTakenException(flight.getFlightNumber(), seat);
+        }
+
+        reservation.assignReservationNumber(generateUniqueNumber());
+        return reservationRepository.save(reservation);
+    }
+
+    /**
+     * Losuje numer i sprawdza w bazie, czy nie jest zajęty. Kolizja jest bardzo mało prawdopodobna,
+     * ale limit prób chroni przed nieskończoną pętlą (np. gdyby generator był błędny).
+     */
+    private String generateUniqueNumber() {
+        for (int attempt = 0; attempt < MAX_NUMBER_ATTEMPTS; attempt++) {
+            String number = numberGenerator.generate();
+            if (!reservationRepository.existsByReservationNumber(number)) {
+                return number;
+            }
+        }
+        throw new IllegalStateException(
+                "Could not generate a unique reservation number in " + MAX_NUMBER_ATTEMPTS + " attempts");
+    }
+}
