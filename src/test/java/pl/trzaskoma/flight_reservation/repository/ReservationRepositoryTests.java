@@ -1,0 +1,103 @@
+package pl.trzaskoma.flight_reservation.repository;
+
+import jakarta.validation.ConstraintViolationException;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.annotation.Transactional;
+import pl.trzaskoma.flight_reservation.model.Flight;
+import pl.trzaskoma.flight_reservation.model.Passenger;
+import pl.trzaskoma.flight_reservation.model.Reservation;
+import pl.trzaskoma.flight_reservation.model.TripType;
+
+import java.time.LocalDateTime;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+@SpringBootTest
+@Transactional
+class ReservationRepositoryTests {
+
+    @Autowired
+    private FlightRepository flights;
+
+    @Autowired
+    private PassengerRepository passengers;
+
+    @Autowired
+    private ReservationRepository reservations;
+
+    @Test
+    void assignsIdAndRandomReservationNumberOnSave() {
+        Flight flight = flights.save(flight("LO123", LocalDateTime.now().plusDays(7)));
+        Passenger passenger = passengers.save(passenger());
+
+        Reservation saved = reservations.saveAndFlush(reservation(flight, passenger, 12));
+
+        assertThat(saved.getId()).isNotNull();
+        assertThat(saved.getReservationNumber()).matches("[A-Z2-9]{6}");
+        assertThat(reservations.findByReservationNumber(saved.getReservationNumber())).isPresent();
+        assertThat(reservations.existsByFlightIdAndSeatNumber(flight.getId(), 12)).isTrue();
+        assertThat(reservations.existsByFlightIdAndSeatNumber(flight.getId(), 13)).isFalse();
+    }
+
+    @Test
+    void databaseRejectsSameSeatTwiceOnOneFlight() {
+        Flight flight = flights.save(flight("LO124", LocalDateTime.now().plusDays(7)));
+        Passenger passenger = passengers.save(passenger());
+        reservations.saveAndFlush(reservation(flight, passenger, 5));
+
+        assertThatThrownBy(() -> reservations.saveAndFlush(reservation(flight, passenger, 5)))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void flightDepartedIsCalculatedFromDepartureTime() {
+        Passenger passenger = passengers.save(passenger());
+        Flight past = flights.save(flight("LO1", LocalDateTime.now().minusHours(1)));
+        Flight future = flights.save(flight("LO2", LocalDateTime.now().plusHours(1)));
+
+        assertThat(reservation(past, passenger, 1).isFlightDeparted()).isTrue();
+        assertThat(reservation(future, passenger, 1).isFlightDeparted()).isFalse();
+    }
+
+    @Test
+    void rejectsInvalidPassengerData() {
+        Passenger invalid = passenger();
+        invalid.setEmail("not-an-email");
+
+        assertThatThrownBy(() -> passengers.saveAndFlush(invalid))
+                .isInstanceOf(ConstraintViolationException.class);
+    }
+
+    private static Flight flight(String number, LocalDateTime departureTime) {
+        Flight flight = new Flight();
+        flight.setFlightNumber(number);
+        flight.setDeparture("Warszawa (WAW)");
+        flight.setArrival("Kraków (KRK)");
+        flight.setDepartureTime(departureTime);
+        flight.setDurationMinutes(55);
+        flight.setTripType(TripType.ONE_WAY);
+        flight.setSeatCount(180);
+        return flight;
+    }
+
+    private static Passenger passenger() {
+        Passenger passenger = new Passenger();
+        passenger.setFirstName("Jan");
+        passenger.setLastName("Kowalski");
+        passenger.setEmail("jan.kowalski@example.com");
+        passenger.setPhoneNumber("+48123456789");
+        return passenger;
+    }
+
+    private static Reservation reservation(Flight flight, Passenger passenger, int seat) {
+        Reservation reservation = new Reservation();
+        reservation.setFlight(flight);
+        reservation.setPassenger(passenger);
+        reservation.setSeatNumber(seat);
+        return reservation;
+    }
+}
