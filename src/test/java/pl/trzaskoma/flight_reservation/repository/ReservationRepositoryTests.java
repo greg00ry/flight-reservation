@@ -1,6 +1,7 @@
 package pl.trzaskoma.flight_reservation.repository;
 
 import jakarta.validation.ConstraintViolationException;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -16,6 +17,15 @@ import java.time.LocalDateTime;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+/**
+ * Testy integracyjne warstwy bazy danych (prawdziwa baza H2 w pamięci, pełny kontekst Springa).
+ * <p>
+ * Sprawdzają to, czego nie da się sprawdzić mockami: mapowanie encji na tabele,
+ * ograniczenia bazy (unikalne indeksy), walidację przy zapisie i zapytania generowane przez Spring Data.
+ * <p>
+ * {@code @Transactional} wycofuje zmiany po każdym teście, więc testy nie wpływają na siebie nawzajem.
+ */
+@DisplayName("Repozytorium rezerwacji (baza H2)")
 @SpringBootTest
 @Transactional
 class ReservationRepositoryTests {
@@ -32,6 +42,7 @@ class ReservationRepositoryTests {
     private static int numberSequence;
 
     @Test
+    @DisplayName("Zapisuje rezerwację i znajduje ją po numerze oraz po zajętym miejscu")
     void savesReservationAndFindsItByNumberAndSeat() {
         Flight flight = flights.save(flight("LO123", LocalDateTime.now().plusDays(7)));
         Passenger passenger = passengers.save(passenger());
@@ -46,6 +57,7 @@ class ReservationRepositoryTests {
     }
 
     @Test
+    @DisplayName("Baza odrzuca drugą rezerwację tego samego miejsca w tym samym locie")
     void databaseRejectsSameSeatTwiceOnOneFlight() {
         Flight flight = flights.save(flight("LO124", LocalDateTime.now().plusDays(7)));
         Passenger passenger = passengers.save(passenger());
@@ -56,6 +68,7 @@ class ReservationRepositoryTests {
     }
 
     @Test
+    @DisplayName("„Czy wylot się odbył” jest wyliczane z daty wylotu")
     void flightDepartedIsCalculatedFromDepartureTime() {
         Passenger passenger = passengers.save(passenger());
         Flight past = flights.save(flight("LO1", LocalDateTime.now().minusHours(1)));
@@ -66,6 +79,7 @@ class ReservationRepositoryTests {
     }
 
     @Test
+    @DisplayName("Nie zapisuje pasażera z niepoprawnym adresem email")
     void rejectsInvalidPassengerData() {
         Passenger invalid = passenger();
         invalid.setEmail("not-an-email");

@@ -1,6 +1,7 @@
 package pl.trzaskoma.flight_reservation.service;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -23,6 +24,15 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+/**
+ * Testy jednostkowe logiki biznesowej tworzenia rezerwacji.
+ * <p>
+ * Repozytorium i generator numerów są zastąpione atrapami (Mockito), więc testy działają bez bazy
+ * i bez Springa, są szybkie i sprawdzają wyłącznie reguły z {@link ReservationService}.
+ * Atrapa generatora pozwala wymusić konkretne numery, np. kolizję, której nie da się
+ * powtarzalnie uzyskać przy prawdziwym losowaniu.
+ */
+@DisplayName("Serwis rezerwacji: tworzenie rezerwacji")
 @ExtendWith(MockitoExtension.class)
 class ReservationServiceTests {
 
@@ -40,6 +50,7 @@ class ReservationServiceTests {
     }
 
     @Test
+    @DisplayName("Tworzy rezerwację i nadaje jej wygenerowany numer")
     void createsReservationWithGeneratedNumber() {
         when(numberGenerator.generate()).thenReturn("ABC234");
         when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
@@ -51,6 +62,7 @@ class ReservationServiceTests {
     }
 
     @Test
+    @DisplayName("Losuje numer ponownie, gdy wylosowany jest już zajęty")
     void retriesWhenGeneratedNumberIsAlreadyUsed() {
         when(numberGenerator.generate()).thenReturn("TAKEN1", "FREE22");
         when(repository.existsByReservationNumber("TAKEN1")).thenReturn(true);
@@ -62,6 +74,7 @@ class ReservationServiceTests {
     }
 
     @Test
+    @DisplayName("Przerywa po 5 nieudanych próbach wylosowania wolnego numeru")
     void failsAfterTooManyNumberCollisions() {
         when(numberGenerator.generate()).thenReturn("TAKEN1");
         when(repository.existsByReservationNumber("TAKEN1")).thenReturn(true);
@@ -72,6 +85,7 @@ class ReservationServiceTests {
     }
 
     @Test
+    @DisplayName("Odrzuca rezerwację zajętego miejsca")
     void rejectsSeatAlreadyTaken() {
         Flight flight = futureFlight();
         when(repository.existsByFlightIdAndSeatNumber(flight.getId(), 12)).thenReturn(true);
@@ -84,6 +98,7 @@ class ReservationServiceTests {
     }
 
     @Test
+    @DisplayName("Odrzuca numer miejsca spoza zakresu 1…liczba miejsc")
     void rejectsSeatOutsideOfPlane() {
         assertThatThrownBy(() -> service.create(reservation(futureFlight(), 181)))
                 .isInstanceOf(InvalidSeatNumberException.class);
@@ -93,6 +108,7 @@ class ReservationServiceTests {
     }
 
     @Test
+    @DisplayName("Odrzuca rezerwację na lot, który już się odbył")
     void rejectsReservationForDepartedFlight() {
         Flight flight = futureFlight();
         flight.setDepartureTime(LocalDateTime.now().minusHours(1));

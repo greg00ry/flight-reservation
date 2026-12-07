@@ -19,6 +19,15 @@ public class ReservationService {
     private final ReservationRepository reservationRepository;
     private final ReservationNumberGenerator numberGenerator;
 
+    /**
+     * Tworzy rezerwację po sprawdzeniu, czy wybrane miejsce można zarezerwować.
+     *
+     * @param reservation rezerwacja z ustawionym lotem, pasażerem i numerem miejsca
+     * @return zapisana rezerwacja z nadanym numerem rezerwacji
+     * @throws FlightAlreadyDepartedException gdy lot już się odbył
+     * @throws InvalidSeatNumberException gdy numer miejsca jest spoza zakresu 1…liczba miejsc w samolocie
+     * @throws SeatAlreadyTakenException gdy miejsce jest już zarezerwowane
+     */
     @Transactional
     public Reservation create(Reservation reservation) {
         Flight flight = reservation.getFlight();
@@ -30,10 +39,13 @@ public class ReservationService {
         if (seat < 1 || seat > flight.getSeatCount()) {
             throw new InvalidSeatNumberException(flight.getFlightNumber(), seat, flight.getSeatCount());
         }
+        // Sprawdzenie w kodzie daje czytelny komunikat dla użytkownika. Przy dwóch równoczesnych
+        // rezerwacjach tego samego miejsca obie mogą je przejść - wtedy chroni unikalny indeks w bazie.
         if (reservationRepository.existsByFlightIdAndSeatNumber(flight.getId(), seat)) {
             throw new SeatAlreadyTakenException(flight.getFlightNumber(), seat);
         }
 
+        // Numer nadajemy dopiero po walidacji, żeby nie losować go dla odrzuconych rezerwacji.
         reservation.assignReservationNumber(generateUniqueNumber());
         return reservationRepository.save(reservation);
     }
