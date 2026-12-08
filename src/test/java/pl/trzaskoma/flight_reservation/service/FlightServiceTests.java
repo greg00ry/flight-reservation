@@ -8,6 +8,7 @@ import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import pl.trzaskoma.flight_reservation.exception.FlightNotFoundException;
+import pl.trzaskoma.flight_reservation.model.ArchivedReservation;
 import pl.trzaskoma.flight_reservation.model.Flight;
 import pl.trzaskoma.flight_reservation.model.Reservation;
 import pl.trzaskoma.flight_reservation.model.TripType;
@@ -159,10 +160,27 @@ class FlightServiceTests {
     }
 
     /**
-     * Gdy wszystkie miejsca mieszczą się w nowej liczbie miejsc, nikt nie dostaje maila.
+     * Po zmianie lotu każdy pasażer z rezerwacją w tym locie dostaje maila o zmianie.
      */
     @Test
-    @DisplayName("Nie wysyła maili, gdy wszystkie miejsca mieszczą się w nowej liczbie miejsc")
+    @DisplayName("Po zmianie lotu informuje wszystkich pasażerów lotu")
+    void notifiesAllPassengersAboutFlightChange() {
+        when(repository.findById(1L)).thenReturn(Optional.of(flight("LO123")));
+        Reservation first = new Reservation();
+        Reservation second = new Reservation();
+        when(reservationService.getAllByFlight(1L)).thenReturn(List.of(first, second));
+
+        service.update(1L, flight("LO123"));
+
+        verify(mailService).sendFlightChanged(first);
+        verify(mailService).sendFlightChanged(second);
+    }
+
+    /**
+     * Gdy wszystkie miejsca mieszczą się w nowej liczbie miejsc, nikt nie dostaje maila o zmianie miejsca.
+     */
+    @Test
+    @DisplayName("Nie wysyła maili o zmianie miejsca, gdy wszystkie miejsca mieszczą się w nowej liczbie miejsc")
     void doesNotNotifyWhenAllSeatsFit() {
         when(repository.findById(1L)).thenReturn(Optional.of(flight("LO123")));
         when(reservationService.getAllWithSeatOutsideRange(1L, 180)).thenReturn(List.of());
@@ -198,6 +216,21 @@ class FlightServiceTests {
         InOrder order = inOrder(reservationService, repository);
         order.verify(reservationService).archiveAllByFlight(1L);
         order.verify(repository).deleteById(1L);
+    }
+
+    /**
+     * Po usunięciu lotu każdy pasażer, którego rezerwacja trafiła do archiwum, dostaje maila o odwołaniu lotu.
+     */
+    @Test
+    @DisplayName("Po usunięciu lotu informuje pasażerów o odwołaniu")
+    void notifiesPassengersAboutCancelledFlight() {
+        when(repository.existsById(1L)).thenReturn(true);
+        ArchivedReservation archived = org.mockito.Mockito.mock(ArchivedReservation.class);
+        when(reservationService.archiveAllByFlight(1L)).thenReturn(List.of(archived));
+
+        service.delete(1L);
+
+        verify(mailService).sendFlightCancelled(archived);
     }
 
     /**

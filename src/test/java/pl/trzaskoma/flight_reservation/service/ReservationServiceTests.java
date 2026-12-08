@@ -55,14 +55,17 @@ class ReservationServiceTests {
     @Mock
     private ArchivedReservationService archivedReservationService;
 
+    @Mock
+    private MailService mailService;
+
     private ReservationService service;
 
     /**
-     * Przed każdym testem tworzy serwis z atrapami repozytoriów, generatora i serwisu archiwum.
+     * Przed każdym testem tworzy serwis z atrapami repozytoriów, generatora, serwisu archiwum i serwisu maili.
      */
     @BeforeEach
     void setUp() {
-        service = new ReservationService(repository, archivedRepository, numberGenerator, archivedReservationService);
+        service = new ReservationService(repository, archivedRepository, numberGenerator, archivedReservationService, mailService);
     }
 
     /**
@@ -79,6 +82,34 @@ class ReservationServiceTests {
 
         assertThat(created.getReservationNumber()).isEqualTo("ABC234");
         verify(repository).save(created);
+    }
+
+    /**
+     * Po zapisie rezerwacji pasażer dostaje mailem potwierdzenie.
+     */
+    @Test
+    @DisplayName("Wysyła potwierdzenie rezerwacji po jej utworzeniu")
+    void sendsConfirmationAfterCreate() {
+        when(numberGenerator.generate()).thenReturn("ABC234");
+        when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Reservation created = service.create(reservation(futureFlight(), 12));
+
+        verify(mailService).sendReservationConfirmation(created);
+    }
+
+    /**
+     * Odrzucona rezerwacja (zajęte miejsce) nie wysyła potwierdzenia.
+     */
+    @Test
+    @DisplayName("Nie wysyła potwierdzenia, gdy rezerwacja zostaje odrzucona")
+    void doesNotSendConfirmationWhenRejected() {
+        Flight flight = futureFlight();
+        when(repository.existsByFlightIdAndSeatNumber(flight.getId(), 12)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.create(reservation(flight, 12)))
+                .isInstanceOf(SeatAlreadyTakenException.class);
+        verify(mailService, never()).sendReservationConfirmation(any());
     }
 
     /**

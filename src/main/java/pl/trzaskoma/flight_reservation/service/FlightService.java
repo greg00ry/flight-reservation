@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pl.trzaskoma.flight_reservation.exception.FlightNotFoundException;
+import pl.trzaskoma.flight_reservation.model.ArchivedReservation;
 import pl.trzaskoma.flight_reservation.model.Flight;
 import pl.trzaskoma.flight_reservation.repository.FlightRepository;
 
@@ -57,6 +58,7 @@ public class FlightService {
     /**
      * Aktualizuje dane istniejącego lotu.
      * <p>
+     * Wszyscy pasażerowie lotu dostają maila o zmianie.
      * Po zmniejszeniu liczby miejsc pasażerowie, których miejsce przestało istnieć, dostają maila
      * z prośbą o wybranie nowego miejsca. Nowe miejsce musi mieścić się w nowej liczbie miejsc,
      * co sprawdza walidacja w {@link ReservationService}.
@@ -77,6 +79,7 @@ public class FlightService {
         flight.setTripType(updated.getTripType());
         flight.setSeatCount(updated.getSeatCount());
 
+        reservationService.getAllByFlight(id).forEach(mailService::sendFlightChanged);
         reservationService.getAllWithSeatOutsideRange(id, flight.getSeatCount())
                 .forEach(reservation -> mailService.sendSeatChangeRequired(reservation, flight.getSeatCount()));
 
@@ -86,7 +89,7 @@ public class FlightService {
     }
 
     /**
-     * Usuwa lot. Jego rezerwacje są wcześniej przenoszone do archiwum.
+     * Usuwa lot. Jego rezerwacje są wcześniej przenoszone do archiwum, a pasażerowie dostają maila o odwołaniu lotu.
      *
      * @param id identyfikator lotu do usunięcia
      * @throws FlightNotFoundException gdy lot nie istnieje
@@ -97,7 +100,8 @@ public class FlightService {
             throw new FlightNotFoundException(id);
         }
         // Najpierw archiwum: baza nie pozwoli usunąć lotu, na który wskazują rezerwacje.
-        reservationService.archiveAllByFlight(id);
+        List<ArchivedReservation> archived = reservationService.archiveAllByFlight(id);
         flightRepository.deleteById(id);
+        archived.forEach(mailService::sendFlightCancelled);
     }
 }

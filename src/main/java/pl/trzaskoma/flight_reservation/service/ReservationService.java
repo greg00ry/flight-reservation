@@ -7,6 +7,7 @@ import pl.trzaskoma.flight_reservation.exception.FlightAlreadyDepartedException;
 import pl.trzaskoma.flight_reservation.exception.InvalidSeatNumberException;
 import pl.trzaskoma.flight_reservation.exception.ReservationNotFoundException;
 import pl.trzaskoma.flight_reservation.exception.SeatAlreadyTakenException;
+import pl.trzaskoma.flight_reservation.model.ArchivedReservation;
 import pl.trzaskoma.flight_reservation.model.Flight;
 import pl.trzaskoma.flight_reservation.model.Reservation;
 import pl.trzaskoma.flight_reservation.repository.ArchivedReservationRepository;
@@ -25,11 +26,14 @@ public class ReservationService {
     private final ArchivedReservationRepository archivedReservationRepository;
     private final ReservationNumberGenerator numberGenerator;
     private final ArchivedReservationService archivedReservationService;
+    private final MailService mailService;
 
     /**
      * Tworzy rezerwację po sprawdzeniu, czy wybrane miejsce można zarezerwować.
      *
      * @param reservation rezerwacja z ustawionym lotem, pasażerem i numerem miejsca
+     * Po zapisie pasażer dostaje mailem potwierdzenie rezerwacji.
+     *
      * @return zapisana rezerwacja z nadanym numerem rezerwacji
      * @throws FlightAlreadyDepartedException gdy lot już się odbył
      * @throws InvalidSeatNumberException gdy numer miejsca jest spoza zakresu 1…liczba miejsc w samolocie
@@ -41,7 +45,9 @@ public class ReservationService {
 
         // Numer nadajemy dopiero po walidacji, żeby nie losować go dla odrzuconych rezerwacji.
         reservation.assignReservationNumber(generateUniqueNumber());
-        return reservationRepository.save(reservation);
+        Reservation saved = reservationRepository.save(reservation);
+        mailService.sendReservationConfirmation(saved);
+        return saved;
     }
 
     /**
@@ -65,6 +71,17 @@ public class ReservationService {
     @Transactional(readOnly = true)
     public List<Reservation> getAll() {
         return reservationRepository.findAll();
+    }
+
+    /**
+     * Zwraca wszystkie rezerwacje w danym locie.
+     *
+     * @param flightId identyfikator lotu
+     * @return lista rezerwacji (pusta, gdy lot nie ma rezerwacji)
+     */
+    @Transactional(readOnly = true)
+    public List<Reservation> getAllByFlight(Long flightId) {
+        return reservationRepository.findByFlightId(flightId);
     }
 
     /**
@@ -128,10 +145,13 @@ public class ReservationService {
      * Przenosi do archiwum wszystkie rezerwacje w danym locie. Wywoływane przed usunięciem lotu.
      *
      * @param flightId identyfikator lotu
+     * @return wpisy w archiwum, np. do powiadomienia pasażerów o odwołaniu lotu
      */
     @Transactional
-    public void archiveAllByFlight(Long flightId) {
-        reservationRepository.findByFlightId(flightId).forEach(this::archiveAndDelete);
+    public List<ArchivedReservation> archiveAllByFlight(Long flightId) {
+        return reservationRepository.findByFlightId(flightId).stream()
+                .map(this::archiveAndDelete)
+                .toList();
     }
 
     /**
@@ -162,11 +182,12 @@ public class ReservationService {
     /**
      * Zapisuje kopię rezerwacji w archiwum, a potem usuwa ją z aktywnych rezerwacji.
      */
-    private void archiveAndDelete(Reservation reservation) {
+    private ArchivedReservation archiveAndDelete(Reservation reservation) {
         // Jedna transakcja: jeśli usunięcie się nie uda, kopia w archiwum też nie zostanie zapisana,
         // więc rezerwacja nigdy nie będzie jednocześnie w obu tabelach ani w żadnej.
-        archivedReservationService.archive(reservation);
+        ArchivedReservation archived = archivedReservationService.archive(reservation);
         delete(reservation);
+        return archived;
     }
 
     /**
