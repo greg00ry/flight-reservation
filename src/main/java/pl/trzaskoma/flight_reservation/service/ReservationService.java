@@ -8,6 +8,7 @@ import pl.trzaskoma.flight_reservation.exception.InvalidSeatNumberException;
 import pl.trzaskoma.flight_reservation.exception.SeatAlreadyTakenException;
 import pl.trzaskoma.flight_reservation.model.Flight;
 import pl.trzaskoma.flight_reservation.model.Reservation;
+import pl.trzaskoma.flight_reservation.repository.ArchivedReservationRepository;
 import pl.trzaskoma.flight_reservation.repository.ReservationRepository;
 
 @Service
@@ -17,6 +18,7 @@ public class ReservationService {
     static final int MAX_NUMBER_ATTEMPTS = 5;
 
     private final ReservationRepository reservationRepository;
+    private final ArchivedReservationRepository archivedReservationRepository;
     private final ReservationNumberGenerator numberGenerator;
 
     /**
@@ -57,7 +59,9 @@ public class ReservationService {
     private String generateUniqueNumber() {
         for (int attempt = 0; attempt < MAX_NUMBER_ATTEMPTS; attempt++) {
             String number = numberGenerator.generate();
-            if (!reservationRepository.existsByReservationNumber(number)) {
+            // Numer nie może się powtórzyć także z rezerwacją z archiwum.
+            if (!reservationRepository.existsByReservationNumber(number)
+                    && !archivedReservationRepository.existsByReservationNumber(number)) {
                 return number;
             }
         }

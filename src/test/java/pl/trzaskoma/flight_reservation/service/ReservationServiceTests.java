@@ -13,6 +13,7 @@ import pl.trzaskoma.flight_reservation.model.Flight;
 import pl.trzaskoma.flight_reservation.model.Passenger;
 import pl.trzaskoma.flight_reservation.model.Reservation;
 import pl.trzaskoma.flight_reservation.model.TripType;
+import pl.trzaskoma.flight_reservation.repository.ArchivedReservationRepository;
 import pl.trzaskoma.flight_reservation.repository.ReservationRepository;
 
 import java.time.LocalDateTime;
@@ -40,16 +41,19 @@ class ReservationServiceTests {
     private ReservationRepository repository;
 
     @Mock
+    private ArchivedReservationRepository archivedRepository;
+
+    @Mock
     private ReservationNumberGenerator numberGenerator;
 
     private ReservationService service;
 
     /**
-     * Przed każdym testem tworzy serwis z atrapami repozytorium i generatora.
+     * Przed każdym testem tworzy serwis z atrapami repozytoriów i generatora.
      */
     @BeforeEach
     void setUp() {
-        service = new ReservationService(repository, numberGenerator);
+        service = new ReservationService(repository, archivedRepository, numberGenerator);
     }
 
     /**
@@ -76,6 +80,22 @@ class ReservationServiceTests {
     void retriesWhenGeneratedNumberIsAlreadyUsed() {
         when(numberGenerator.generate()).thenReturn("TAKEN1", "FREE22");
         when(repository.existsByReservationNumber("TAKEN1")).thenReturn(true);
+        when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Reservation created = service.create(reservation(futureFlight(), 12));
+
+        assertThat(created.getReservationNumber()).isEqualTo("FREE22");
+    }
+
+    /**
+     * Numer zajęty przez rezerwację z archiwum też jest traktowany jako zajęty,
+     * więc serwis losuje ponownie.
+     */
+    @Test
+    @DisplayName("Losuje numer ponownie, gdy wylosowany jest zajęty przez rezerwację z archiwum")
+    void retriesWhenGeneratedNumberIsUsedInArchive() {
+        when(numberGenerator.generate()).thenReturn("ARCHIV", "FREE22");
+        when(archivedRepository.existsByReservationNumber("ARCHIV")).thenReturn(true);
         when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         Reservation created = service.create(reservation(futureFlight(), 12));
