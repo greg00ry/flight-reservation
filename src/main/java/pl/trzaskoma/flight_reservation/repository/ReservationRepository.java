@@ -54,4 +54,14 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
      * @return lista rezerwacji (pusta, gdy pasażer nie ma rezerwacji)
      */
     List<Reservation> findByPassengerId(Long passengerId);
+
+    /**
+     * Zwraca rezerwacje w danym locie z numerem miejsca większym niż podany,
+     * czyli miejscami, które nie istnieją po zmniejszeniu liczby miejsc w samolocie.
+     *
+     * @param flightId   identyfikator lotu
+     * @param seatNumber największy istniejący numer miejsca
+     * @return lista rezerwacji (pusta, gdy wszystkie miejsca mieszczą się w zakresie)
+     */
+    List<Reservation> findByFlightIdAndSeatNumberGreaterThan(Long flightId, int seatNumber);
 }

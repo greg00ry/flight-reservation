@@ -9,6 +9,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import pl.trzaskoma.flight_reservation.exception.FlightNotFoundException;
 import pl.trzaskoma.flight_reservation.model.Flight;
+import pl.trzaskoma.flight_reservation.model.Reservation;
 import pl.trzaskoma.flight_reservation.model.TripType;
 import pl.trzaskoma.flight_reservation.repository.FlightRepository;
 
@@ -19,6 +20,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -38,14 +40,17 @@ class FlightServiceTests {
     @Mock
     private ReservationService reservationService;
 
+    @Mock
+    private MailService mailService;
+
     private FlightService service;
 
     /**
-     * Przed każdym testem tworzy serwis z atrapami repozytorium i serwisu rezerwacji.
+     * Przed każdym testem tworzy serwis z atrapami repozytorium, serwisu rezerwacji i serwisu maili.
      */
     @BeforeEach
     void setUp() {
-        service = new FlightService(repository, reservationService);
+        service = new FlightService(repository, reservationService, mailService);
     }
 
     /**
@@ -129,6 +134,42 @@ class FlightServiceTests {
         assertThat(updated.getDurationMinutes()).isEqualTo(130);
         assertThat(updated.getTripType()).isEqualTo(TripType.ROUND_TRIP);
         assertThat(updated.getSeatCount()).isEqualTo(150);
+    }
+
+    /**
+     * Po zmniejszeniu liczby miejsc lot zapisuje nową liczbę, a pasażerowie z miejscami
+     * spoza nowego zakresu dostają maila z prośbą o zmianę miejsca.
+     */
+    @Test
+    @DisplayName("Po zmniejszeniu liczby miejsc informuje pasażerów, których miejsce przestało istnieć")
+    void notifiesPassengersWhenSeatCountReduced() {
+        Flight existing = flight("LO123");
+        when(repository.findById(1L)).thenReturn(Optional.of(existing));
+        Reservation seat160 = new Reservation();
+        Reservation seat170 = new Reservation();
+        when(reservationService.getAllWithSeatOutsideRange(1L, 150)).thenReturn(List.of(seat160, seat170));
+        Flight changes = flight("LO123");
+        changes.setSeatCount(150);
+
+        Flight updated = service.update(1L, changes);
+
+        assertThat(updated.getSeatCount()).isEqualTo(150);
+        verify(mailService).sendSeatChangeRequired(seat160, 150);
+        verify(mailService).sendSeatChangeRequired(seat170, 150);
+    }
+
+    /**
+     * Gdy wszystkie miejsca mieszczą się w nowej liczbie miejsc, nikt nie dostaje maila.
+     */
+    @Test
+    @DisplayName("Nie wysyła maili, gdy wszystkie miejsca mieszczą się w nowej liczbie miejsc")
+    void doesNotNotifyWhenAllSeatsFit() {
+        when(repository.findById(1L)).thenReturn(Optional.of(flight("LO123")));
+        when(reservationService.getAllWithSeatOutsideRange(1L, 180)).thenReturn(List.of());
+
+        service.update(1L, flight("LO123"));
+
+        verify(mailService, never()).sendSeatChangeRequired(any(), anyInt());
     }
 
     /**

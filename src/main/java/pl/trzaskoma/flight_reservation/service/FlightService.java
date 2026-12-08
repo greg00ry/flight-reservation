@@ -18,6 +18,7 @@ public class FlightService {
 
     private final FlightRepository flightRepository;
     private final ReservationService reservationService;
+    private final MailService mailService;
 
     /**
      * Zapisuje nowy lot.
@@ -55,6 +56,10 @@ public class FlightService {
 
     /**
      * Aktualizuje dane istniejącego lotu.
+     * <p>
+     * Po zmniejszeniu liczby miejsc pasażerowie, których miejsce przestało istnieć, dostają maila
+     * z prośbą o wybranie nowego miejsca. Nowe miejsce musi mieścić się w nowej liczbie miejsc,
+     * co sprawdza walidacja w {@link ReservationService}.
      *
      * @param id      identyfikator lotu do zmiany
      * @param updated nowe dane lotu
@@ -71,6 +76,10 @@ public class FlightService {
         flight.setDurationMinutes(updated.getDurationMinutes());
         flight.setTripType(updated.getTripType());
         flight.setSeatCount(updated.getSeatCount());
+
+        reservationService.getAllWithSeatOutsideRange(id, flight.getSeatCount())
+                .forEach(reservation -> mailService.sendSeatChangeRequired(reservation, flight.getSeatCount()));
+
         // Bez save(): encja pobrana w tej transakcji jest śledzona przez Hibernate,
         // więc zmiany zapisują się automatycznie przy zatwierdzeniu transakcji.
         return flight;

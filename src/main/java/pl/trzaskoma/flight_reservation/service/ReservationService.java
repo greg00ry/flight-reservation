@@ -68,6 +68,18 @@ public class ReservationService {
     }
 
     /**
+     * Zwraca rezerwacje w locie, których miejsce nie istnieje przy podanej liczbie miejsc.
+     *
+     * @param flightId  identyfikator lotu
+     * @param seatCount liczba miejsc w samolocie
+     * @return rezerwacje z numerem miejsca większym niż {@code seatCount}
+     */
+    @Transactional(readOnly = true)
+    public List<Reservation> getAllWithSeatOutsideRange(Long flightId, int seatCount) {
+        return reservationRepository.findByFlightIdAndSeatNumberGreaterThan(flightId, seatCount);
+    }
+
+    /**
      * Zmienia lot, pasażera lub miejsce w rezerwacji. Numer rezerwacji się nie zmienia.
      * Nowe miejsce przechodzi tę samą walidację co przy tworzeniu rezerwacji.
      *
@@ -143,7 +155,7 @@ public class ReservationService {
      *
      * @param reservation rezerwacja do usunięcia
      */
-    protected void delete(Reservation reservation) {
+    private void delete(Reservation reservation) {
         reservationRepository.delete(reservation);
     }
 
