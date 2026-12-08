@@ -7,53 +7,28 @@ import pl.trzaskoma.flight_reservation.exception.ArchivedReservationNotFoundExce
 import pl.trzaskoma.flight_reservation.model.ArchivedReservation;
 import pl.trzaskoma.flight_reservation.model.Reservation;
 import pl.trzaskoma.flight_reservation.repository.ArchivedReservationRepository;
-import pl.trzaskoma.flight_reservation.repository.ReservationRepository;
 
 import java.util.List;
 
 /**
- * Archiwizacja rezerwacji i odczyt archiwum.
+ * Zapis i odczyt archiwum rezerwacji.
+ * Zarządza tylko tabelą archiwum - usuwaniem aktywnych rezerwacji zajmuje się {@link ReservationService}.
  */
 @Service
 @RequiredArgsConstructor
 public class ArchivedReservationService {
 
     private final ArchivedReservationRepository archivedReservationRepository;
-    private final ReservationRepository reservationRepository;
 
     /**
-     * Przenosi rezerwację do archiwum: zapisuje jej kopię w archiwum i usuwa ją z aktywnych rezerwacji.
+     * Zapisuje w archiwum kopię rezerwacji. Samej rezerwacji nie usuwa.
      *
      * @param reservation rezerwacja do zarchiwizowania
      * @return wpis w archiwum
      */
     @Transactional
     public ArchivedReservation archive(Reservation reservation) {
-        // Jedna transakcja: jeśli usunięcie się nie uda, kopia w archiwum też nie zostanie zapisana,
-        // więc rezerwacja nigdy nie będzie jednocześnie w obu tabelach ani w żadnej.
-        ArchivedReservation archived = archivedReservationRepository.save(new ArchivedReservation(reservation));
-        reservationRepository.delete(reservation);
-        return archived;
-    }
-
-    /**
-     * Przenosi do archiwum wszystkie rezerwacje w danym locie. Wywoływane przed usunięciem lotu.
-     *
-     * @param flightId identyfikator lotu
-     */
-    @Transactional
-    public void archiveByFlight(Long flightId) {
-        reservationRepository.findByFlightId(flightId).forEach(this::archive);
-    }
-
-    /**
-     * Przenosi do archiwum wszystkie rezerwacje pasażera. Wywoływane przed usunięciem pasażera.
-     *
-     * @param passengerId identyfikator pasażera
-     */
-    @Transactional
-    public void archiveByPassenger(Long passengerId) {
-        reservationRepository.findByPassengerId(passengerId).forEach(this::archive);
+        return archivedReservationRepository.save(new ArchivedReservation(reservation));
     }
 
     /**

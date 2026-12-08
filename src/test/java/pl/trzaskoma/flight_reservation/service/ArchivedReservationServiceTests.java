@@ -13,7 +13,6 @@ import pl.trzaskoma.flight_reservation.model.Passenger;
 import pl.trzaskoma.flight_reservation.model.Reservation;
 import pl.trzaskoma.flight_reservation.model.TripType;
 import pl.trzaskoma.flight_reservation.repository.ArchivedReservationRepository;
-import pl.trzaskoma.flight_reservation.repository.ReservationRepository;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -22,13 +21,11 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Testy jednostkowe archiwizacji rezerwacji i odczytu archiwum.
- * Repozytoria są zastąpione atrapami (Mockito), więc testy działają bez bazy i bez Springa.
+ * Testy jednostkowe zapisu i odczytu archiwum rezerwacji.
+ * Repozytorium jest zastąpione atrapą (Mockito), więc testy działają bez bazy i bez Springa.
  */
 @DisplayName("Serwis archiwum rezerwacji")
 @ExtendWith(MockitoExtension.class)
@@ -39,17 +36,14 @@ class ArchivedReservationServiceTests {
     @Mock
     private ArchivedReservationRepository archivedRepository;
 
-    @Mock
-    private ReservationRepository reservationRepository;
-
     private ArchivedReservationService service;
 
     /**
-     * Przed każdym testem tworzy serwis z atrapami repozytoriów.
+     * Przed każdym testem tworzy serwis z atrapą repozytorium archiwum.
      */
     @BeforeEach
     void setUp() {
-        service = new ArchivedReservationService(archivedRepository, reservationRepository);
+        service = new ArchivedReservationService(archivedRepository);
     }
 
     /**
@@ -74,53 +68,6 @@ class ArchivedReservationServiceTests {
         assertThat(archived.getPassengerEmail()).isEqualTo("jan.kowalski@example.com");
         assertThat(archived.getPassengerPhoneNumber()).isEqualTo("+48123456789");
         assertThat(archived.getArchivedAt()).isNotNull();
-    }
-
-    /**
-     * Po archiwizacji rezerwacja jest usuwana z aktywnych rezerwacji.
-     */
-    @Test
-    @DisplayName("Usuwa zarchiwizowaną rezerwację z aktywnych rezerwacji")
-    void archiveDeletesReservation() {
-        Reservation reservation = reservation();
-
-        service.archive(reservation);
-
-        verify(reservationRepository).delete(reservation);
-    }
-
-    /**
-     * Wszystkie rezerwacje lotu trafiają do archiwum i są usuwane z aktywnych rezerwacji.
-     */
-    @Test
-    @DisplayName("Archiwizuje wszystkie rezerwacje lotu")
-    void archivesAllReservationsOfFlight() {
-        Reservation first = reservation();
-        Reservation second = reservation();
-        when(reservationRepository.findByFlightId(1L)).thenReturn(List.of(first, second));
-
-        service.archiveByFlight(1L);
-
-        verify(archivedRepository, times(2)).save(any());
-        verify(reservationRepository).delete(first);
-        verify(reservationRepository).delete(second);
-    }
-
-    /**
-     * Wszystkie rezerwacje pasażera trafiają do archiwum i są usuwane z aktywnych rezerwacji.
-     */
-    @Test
-    @DisplayName("Archiwizuje wszystkie rezerwacje pasażera")
-    void archivesAllReservationsOfPassenger() {
-        Reservation first = reservation();
-        Reservation second = reservation();
-        when(reservationRepository.findByPassengerId(1L)).thenReturn(List.of(first, second));
-
-        service.archiveByPassenger(1L);
-
-        verify(archivedRepository, times(2)).save(any());
-        verify(reservationRepository).delete(first);
-        verify(reservationRepository).delete(second);
     }
 
     /**

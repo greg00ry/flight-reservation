@@ -17,7 +17,7 @@ import java.util.List;
 public class FlightService {
 
     private final FlightRepository flightRepository;
-    private final ArchivedReservationService archivedReservationService;
+    private final ReservationService reservationService;
 
     /**
      * Zapisuje nowy lot.
@@ -88,7 +88,7 @@ public class FlightService {
             throw new FlightNotFoundException(id);
         }
         // Najpierw archiwum: baza nie pozwoli usunąć lotu, na który wskazują rezerwacje.
-        archivedReservationService.archiveByFlight(id);
+        reservationService.archiveAllByFlight(id);
         flightRepository.deleteById(id);
     }
 }

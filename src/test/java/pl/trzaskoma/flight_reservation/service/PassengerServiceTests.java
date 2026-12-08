@@ -34,16 +34,16 @@ class PassengerServiceTests {
     private PassengerRepository repository;
 
     @Mock
-    private ArchivedReservationService archivedReservationService;
+    private ReservationService reservationService;
 
     private PassengerService service;
 
     /**
-     * Przed każdym testem tworzy serwis z atrapami repozytorium i serwisu archiwum.
+     * Przed każdym testem tworzy serwis z atrapami repozytorium i serwisu rezerwacji.
      */
     @BeforeEach
     void setUp() {
-        service = new PassengerService(repository, archivedReservationService);
+        service = new PassengerService(repository, reservationService);
     }
 
     /**
@@ -143,8 +143,8 @@ class PassengerServiceTests {
 
         service.delete(1L);
 
-        InOrder order = inOrder(archivedReservationService, repository);
-        order.verify(archivedReservationService).archiveByPassenger(1L);
+        InOrder order = inOrder(reservationService, repository);
+        order.verify(reservationService).archiveAllByPassenger(1L);
         order.verify(repository).deleteById(1L);
     }
 

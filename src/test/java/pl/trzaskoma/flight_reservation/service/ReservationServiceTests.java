@@ -4,6 +4,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import pl.trzaskoma.flight_reservation.exception.FlightAlreadyDepartedException;
@@ -18,24 +19,27 @@ import pl.trzaskoma.flight_reservation.repository.ArchivedReservationRepository;
 import pl.trzaskoma.flight_reservation.repository.ReservationRepository;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Testy jednostkowe logiki biznesowej tworzenia i anulowania rezerwacji.
+ * Testy jednostkowe logiki biznesowej rezerwacji: tworzenie, odczyt, zmiana i anulowanie.
  * <p>
  * Repozytorium i generator numerów są zastąpione atrapami (Mockito), więc testy działają bez bazy
  * i bez Springa, są szybkie i sprawdzają wyłącznie reguły z {@link ReservationService}.
  * Atrapa generatora pozwala wymusić konkretne numery, np. kolizję, której nie da się
  * powtarzalnie uzyskać przy prawdziwym losowaniu.
  */
-@DisplayName("Serwis rezerwacji: tworzenie i anulowanie rezerwacji")
+@DisplayName("Serwis rezerwacji: operacje CRUD")
 @ExtendWith(MockitoExtension.class)
 class ReservationServiceTests {
 
@@ -169,7 +173,108 @@ class ReservationServiceTests {
     }
 
     /**
-     * Anulowanie przenosi rezerwację do archiwum zamiast ją usuwać.
+     * Istniejąca rezerwacja jest zwracana po id.
+     */
+    @Test
+    @DisplayName("Zwraca rezerwację po id")
+    void returnsReservationById() {
+        Reservation reservation = reservation(futureFlight(), 12);
+        when(repository.findById(1L)).thenReturn(Optional.of(reservation));
+
+        assertThat(service.getById(1L)).isSameAs(reservation);
+    }
+
+    /**
+     * Brak rezerwacji o podanym id kończy się wyjątkiem z tym id w komunikacie.
+     */
+    @Test
+    @DisplayName("Rzuca wyjątek, gdy rezerwacja o podanym id nie istnieje")
+    void throwsWhenReservationNotFound() {
+        when(repository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.getById(99L))
+                .isInstanceOf(ReservationNotFoundException.class)
+                .hasMessageContaining("99");
+    }
+
+    /**
+     * Zwraca wszystkie rezerwacje z repozytorium.
+     */
+    @Test
+    @DisplayName("Zwraca wszystkie rezerwacje")
+    void returnsAllReservations() {
+        List<Reservation> reservations = List.of(reservation(futureFlight(), 1), reservation(futureFlight(), 2));
+        when(repository.findAll()).thenReturn(reservations);
+
+        assertThat(service.getAll()).containsExactlyElementsOf(reservations);
+    }
+
+    /**
+     * Zmiana na wolne miejsce przepisuje miejsce i pasażera, a numer rezerwacji zostaje ten sam.
+     */
+    @Test
+    @DisplayName("Zmienia miejsce i pasażera w rezerwacji")
+    void updatesSeatAndPassenger() {
+        Flight flight = futureFlight();
+        Reservation existing = reservation(flight, 12);
+        existing.assignReservationNumber("ABC234");
+        when(repository.findById(1L)).thenReturn(Optional.of(existing));
+        Passenger newPassenger = new Passenger();
+
+        Reservation updated = service.update(1L, reservation(flight, 20, newPassenger));
+
+        assertThat(updated).isSameAs(existing);
+        assertThat(updated.getSeatNumber()).isEqualTo(20);
+        assertThat(updated.getPassenger()).isSameAs(newPassenger);
+        assertThat(updated.getReservationNumber()).isEqualTo("ABC234");
+    }
+
+    /**
+     * Pozostawienie tego samego miejsca w tym samym locie (np. przy zmianie samego pasażera)
+     * nie jest traktowane jako rezerwacja zajętego miejsca.
+     */
+    @Test
+    @DisplayName("Pozwala zachować własne miejsce przy zmianie rezerwacji")
+    void updateKeepingSameSeatIsAllowed() {
+        Flight flight = futureFlight();
+        when(repository.findById(1L)).thenReturn(Optional.of(reservation(flight, 12)));
+
+        Reservation updated = service.update(1L, reservation(flight, 12));
+
+        assertThat(updated.getSeatNumber()).isEqualTo(12);
+        verify(repository, never()).existsByFlightIdAndSeatNumber(any(), anyInt());
+    }
+
+    /**
+     * Zmiana na miejsce zajęte przez inną rezerwację kończy się wyjątkiem, a miejsce się nie zmienia.
+     */
+    @Test
+    @DisplayName("Odrzuca zmianę na zajęte miejsce")
+    void updateRejectsSeatAlreadyTaken() {
+        Flight flight = futureFlight();
+        Reservation existing = reservation(flight, 12);
+        when(repository.findById(1L)).thenReturn(Optional.of(existing));
+        when(repository.existsByFlightIdAndSeatNumber(flight.getId(), 20)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.update(1L, reservation(flight, 20)))
+                .isInstanceOf(SeatAlreadyTakenException.class);
+        assertThat(existing.getSeatNumber()).isEqualTo(12);
+    }
+
+    /**
+     * Zmiana nieistniejącej rezerwacji kończy się wyjątkiem.
+     */
+    @Test
+    @DisplayName("Rzuca wyjątek przy zmianie nieistniejącej rezerwacji")
+    void throwsWhenUpdatingMissingReservation() {
+        when(repository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.update(99L, reservation(futureFlight(), 12)))
+                .isInstanceOf(ReservationNotFoundException.class);
+    }
+
+    /**
+     * Anulowanie najpierw zapisuje kopię rezerwacji w archiwum, a dopiero potem usuwa ją z aktywnych.
      */
     @Test
     @DisplayName("Anulowanie przenosi rezerwację do archiwum")
@@ -179,8 +284,45 @@ class ReservationServiceTests {
 
         service.cancel(1L);
 
-        verify(archivedReservationService).archive(reservation);
-        verify(repository, never()).delete(any());
+        InOrder order = inOrder(archivedReservationService, repository);
+        order.verify(archivedReservationService).archive(reservation);
+        order.verify(repository).delete(reservation);
+    }
+
+    /**
+     * Wszystkie rezerwacje lotu trafiają do archiwum i są usuwane z aktywnych rezerwacji.
+     */
+    @Test
+    @DisplayName("Archiwizuje wszystkie rezerwacje lotu")
+    void archivesAllReservationsOfFlight() {
+        Reservation first = reservation(futureFlight(), 1);
+        Reservation second = reservation(futureFlight(), 2);
+        when(repository.findByFlightId(1L)).thenReturn(List.of(first, second));
+
+        service.archiveAllByFlight(1L);
+
+        verify(archivedReservationService).archive(first);
+        verify(archivedReservationService).archive(second);
+        verify(repository).delete(first);
+        verify(repository).delete(second);
+    }
+
+    /**
+     * Wszystkie rezerwacje pasażera trafiają do archiwum i są usuwane z aktywnych rezerwacji.
+     */
+    @Test
+    @DisplayName("Archiwizuje wszystkie rezerwacje pasażera")
+    void archivesAllReservationsOfPassenger() {
+        Reservation first = reservation(futureFlight(), 1);
+        Reservation second = reservation(futureFlight(), 2);
+        when(repository.findByPassengerId(1L)).thenReturn(List.of(first, second));
+
+        service.archiveAllByPassenger(1L);
+
+        verify(archivedReservationService).archive(first);
+        verify(archivedReservationService).archive(second);
+        verify(repository).delete(first);
+        verify(repository).delete(second);
     }
 
     /**
@@ -217,9 +359,16 @@ class ReservationServiceTests {
      * Tworzy rezerwację wybranego miejsca w podanym locie (bez numeru rezerwacji).
      */
     private static Reservation reservation(Flight flight, int seat) {
+        return reservation(flight, seat, new Passenger());
+    }
+
+    /**
+     * Tworzy rezerwację wybranego miejsca w podanym locie dla podanego pasażera (bez numeru rezerwacji).
+     */
+    private static Reservation reservation(Flight flight, int seat, Passenger passenger) {
         Reservation reservation = new Reservation();
         reservation.setFlight(flight);
-        reservation.setPassenger(new Passenger());
+        reservation.setPassenger(passenger);
         reservation.setSeatNumber(seat);
         return reservation;
     }

@@ -12,6 +12,9 @@ import pl.trzaskoma.flight_reservation.model.Reservation;
 import pl.trzaskoma.flight_reservation.repository.ArchivedReservationRepository;
 import pl.trzaskoma.flight_reservation.repository.ReservationRepository;
 
+import java.time.LocalDateTime;
+import java.util.List;
+
 @Service
 @RequiredArgsConstructor
 public class ReservationService {
@@ -34,10 +37,135 @@ public class ReservationService {
      */
     @Transactional
     public Reservation create(Reservation reservation) {
-        Flight flight = reservation.getFlight();
-        int seat = reservation.getSeatNumber();
+        validateSeat(reservation.getFlight(), reservation.getSeatNumber());
 
-        if (reservation.isFlightDeparted()) {
+        // Numer nadajemy dopiero po walidacji, żeby nie losować go dla odrzuconych rezerwacji.
+        reservation.assignReservationNumber(generateUniqueNumber());
+        return reservationRepository.save(reservation);
+    }
+
+    /**
+     * Zwraca rezerwację o podanym id.
+     *
+     * @param id identyfikator rezerwacji
+     * @return znaleziona rezerwacja
+     * @throws ReservationNotFoundException gdy rezerwacja nie istnieje
+     */
+    @Transactional(readOnly = true)
+    public Reservation getById(Long id) {
+        return reservationRepository.findById(id)
+                .orElseThrow(() -> new ReservationNotFoundException(id));
+    }
+
+    /**
+     * Zwraca wszystkie aktywne rezerwacje (bez zarchiwizowanych).
+     *
+     * @return lista rezerwacji (pusta, gdy nie ma żadnej)
+     */
+    @Transactional(readOnly = true)
+    public List<Reservation> getAll() {
+        return reservationRepository.findAll();
+    }
+
+    /**
+     * Zmienia lot, pasażera lub miejsce w rezerwacji. Numer rezerwacji się nie zmienia.
+     * Nowe miejsce przechodzi tę samą walidację co przy tworzeniu rezerwacji.
+     *
+     * @param id      identyfikator rezerwacji do zmiany
+     * @param updated nowe dane rezerwacji (lot, pasażer, numer miejsca)
+     * @return rezerwacja po zmianie
+     * @throws ReservationNotFoundException gdy rezerwacja nie istnieje
+     * @throws FlightAlreadyDepartedException gdy nowy lot już się odbył
+     * @throws InvalidSeatNumberException gdy numer miejsca jest spoza zakresu 1…liczba miejsc w samolocie
+     * @throws SeatAlreadyTakenException gdy nowe miejsce jest już zarezerwowane
+     */
+    @Transactional
+    public Reservation update(Long id, Reservation updated) {
+        Reservation reservation = getById(id);
+        Flight newFlight = updated.getFlight();
+        int newSeat = updated.getSeatNumber();
+
+        // Pozostanie na tym samym miejscu w tym samym locie nie jest konfliktem z samym sobą.
+        boolean sameSeat = reservation.getFlight().getId().equals(newFlight.getId())
+                && reservation.getSeatNumber() == newSeat;
+        if (!sameSeat) {
+            validateSeat(newFlight, newSeat);
+        }
+
+        reservation.setFlight(newFlight);
+        reservation.setPassenger(updated.getPassenger());
+        reservation.setSeatNumber(newSeat);
+        // Bez save(): encja pobrana w tej transakcji jest śledzona przez Hibernate,
+        // więc zmiany zapisują się automatycznie przy zatwierdzeniu transakcji.
+        return reservation;
+    }
+
+    /**
+     * Anuluje rezerwację. Rezerwacja nie znika bez śladu, tylko jest przenoszona do archiwum,
+     * żeby historia rezerwacji pozostała do odczytu.
+     *
+     * @param id identyfikator rezerwacji
+     * @throws ReservationNotFoundException gdy rezerwacja nie istnieje
+     */
+    @Transactional
+    public void cancel(Long id) {
+        archiveAndDelete(getById(id));
+    }
+
+    /**
+     * Przenosi do archiwum wszystkie rezerwacje w danym locie. Wywoływane przed usunięciem lotu.
+     *
+     * @param flightId identyfikator lotu
+     */
+    @Transactional
+    public void archiveAllByFlight(Long flightId) {
+        reservationRepository.findByFlightId(flightId).forEach(this::archiveAndDelete);
+    }
+
+    /**
+     * Przenosi do archiwum wszystkie rezerwacje pasażera. Wywoływane przed usunięciem pasażera.
+     *
+     * @param passengerId identyfikator pasażera
+     */
+    @Transactional
+    public void archiveAllByPassenger(Long passengerId) {
+        reservationRepository.findByPassengerId(passengerId).forEach(this::archiveAndDelete);
+    }
+
+    /**
+     * Usuwa rezerwację z aktywnych rezerwacji.
+     * <p>
+     * Nie jest publiczna, bo rezerwacji nie usuwamy bez archiwizacji - z zewnątrz dostępne jest
+     * tylko {@link #cancel(Long)}, które najpierw zapisuje kopię w archiwum.
+     * <p>
+     * Bez własnego {@code @Transactional}: wywoływana z wnętrza tej klasy, więc działa w transakcji
+     * metody, która ją wywołała ({@link #cancel(Long)}, {@link #archiveAllByFlight(Long)}...).
+     *
+     * @param reservation rezerwacja do usunięcia
+     */
+    protected void delete(Reservation reservation) {
+        reservationRepository.delete(reservation);
+    }
+
+    /**
+     * Zapisuje kopię rezerwacji w archiwum, a potem usuwa ją z aktywnych rezerwacji.
+     */
+    private void archiveAndDelete(Reservation reservation) {
+        // Jedna transakcja: jeśli usunięcie się nie uda, kopia w archiwum też nie zostanie zapisana,
+        // więc rezerwacja nigdy nie będzie jednocześnie w obu tabelach ani w żadnej.
+        archivedReservationService.archive(reservation);
+        delete(reservation);
+    }
+
+    /**
+     * Sprawdza, czy miejsce w locie można zarezerwować.
+     *
+     * @throws FlightAlreadyDepartedException gdy lot już się odbył
+     * @throws InvalidSeatNumberException gdy numer miejsca jest spoza zakresu 1…liczba miejsc w samolocie
+     * @throws SeatAlreadyTakenException gdy miejsce jest już zarezerwowane
+     */
+    private void validateSeat(Flight flight, int seat) {
+        if (flight.getDepartureTime().isBefore(LocalDateTime.now())) {
             throw new FlightAlreadyDepartedException(flight.getFlightNumber());
         }
         if (seat < 1 || seat > flight.getSeatCount()) {
@@ -48,24 +176,6 @@ public class ReservationService {
         if (reservationRepository.existsByFlightIdAndSeatNumber(flight.getId(), seat)) {
             throw new SeatAlreadyTakenException(flight.getFlightNumber(), seat);
         }
-
-        // Numer nadajemy dopiero po walidacji, żeby nie losować go dla odrzuconych rezerwacji.
-        reservation.assignReservationNumber(generateUniqueNumber());
-        return reservationRepository.save(reservation);
-    }
-
-    /**
-     * Anuluje rezerwację. Rezerwacja nie jest usuwana, tylko przenoszona do archiwum,
-     * żeby historia rezerwacji pozostała do odczytu.
-     *
-     * @param id identyfikator rezerwacji
-     * @throws ReservationNotFoundException gdy rezerwacja nie istnieje
-     */
-    @Transactional
-    public void cancel(Long id) {
-        Reservation reservation = reservationRepository.findById(id)
-                .orElseThrow(() -> new ReservationNotFoundException(id));
-        archivedReservationService.archive(reservation);
     }
 
     /**

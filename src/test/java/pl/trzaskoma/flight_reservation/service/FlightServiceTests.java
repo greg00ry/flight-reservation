@@ -36,16 +36,16 @@ class FlightServiceTests {
     private FlightRepository repository;
 
     @Mock
-    private ArchivedReservationService archivedReservationService;
+    private ReservationService reservationService;
 
     private FlightService service;
 
     /**
-     * Przed każdym testem tworzy serwis z atrapami repozytorium i serwisu archiwum.
+     * Przed każdym testem tworzy serwis z atrapami repozytorium i serwisu rezerwacji.
      */
     @BeforeEach
     void setUp() {
-        service = new FlightService(repository, archivedReservationService);
+        service = new FlightService(repository, reservationService);
     }
 
     /**
@@ -154,8 +154,8 @@ class FlightServiceTests {
 
         service.delete(1L);
 
-        InOrder order = inOrder(archivedReservationService, repository);
-        order.verify(archivedReservationService).archiveByFlight(1L);
+        InOrder order = inOrder(reservationService, repository);
+        order.verify(reservationService).archiveAllByFlight(1L);
         order.verify(repository).deleteById(1L);
     }
 
