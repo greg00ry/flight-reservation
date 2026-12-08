@@ -41,6 +41,10 @@ class ReservationRepositoryTests {
 
     private static int numberSequence;
 
+    /**
+     * Zapisana rezerwacja dostaje id z bazy i da się ją znaleźć po numerze rezerwacji.
+     * Sprawdza też, że zajęte miejsce jest widoczne jako zajęte, a sąsiednie jako wolne.
+     */
     @Test
     @DisplayName("Zapisuje rezerwację i znajduje ją po numerze oraz po zajętym miejscu")
     void savesReservationAndFindsItByNumberAndSeat() {
@@ -56,6 +60,10 @@ class ReservationRepositoryTests {
         assertThat(reservations.existsByFlightIdAndSeatNumber(flight.getId(), 13)).isFalse();
     }
 
+    /**
+     * Unikalny indeks (lot, miejsce) w bazie blokuje drugą rezerwację tego samego miejsca,
+     * nawet gdy zapis omija sprawdzenie w serwisie.
+     */
     @Test
     @DisplayName("Baza odrzuca drugą rezerwację tego samego miejsca w tym samym locie")
     void databaseRejectsSameSeatTwiceOnOneFlight() {
@@ -67,6 +75,10 @@ class ReservationRepositoryTests {
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
+    /**
+     * Informacja „czy wylot się odbył” wynika z daty wylotu: lot sprzed godziny już się odbył,
+     * lot za godzinę jeszcze nie.
+     */
     @Test
     @DisplayName("„Czy wylot się odbył” jest wyliczane z daty wylotu")
     void flightDepartedIsCalculatedFromDepartureTime() {
@@ -78,6 +90,9 @@ class ReservationRepositoryTests {
         assertThat(reservation(future, passenger, 1).isFlightDeparted()).isFalse();
     }
 
+    /**
+     * Walidacja przy zapisie do bazy odrzuca pasażera z niepoprawnym adresem email.
+     */
     @Test
     @DisplayName("Nie zapisuje pasażera z niepoprawnym adresem email")
     void rejectsInvalidPassengerData() {
@@ -88,6 +103,9 @@ class ReservationRepositoryTests {
                 .isInstanceOf(ConstraintViolationException.class);
     }
 
+    /**
+     * Tworzy poprawny lot o podanym numerze i dacie wylotu.
+     */
     private static Flight flight(String number, LocalDateTime departureTime) {
         Flight flight = new Flight();
         flight.setFlightNumber(number);
@@ -100,6 +118,9 @@ class ReservationRepositoryTests {
         return flight;
     }
 
+    /**
+     * Tworzy pasażera z poprawnymi danymi.
+     */
     private static Passenger passenger() {
         Passenger passenger = new Passenger();
         passenger.setFirstName("Jan");
@@ -109,6 +130,10 @@ class ReservationRepositoryTests {
         return passenger;
     }
 
+    /**
+     * Tworzy rezerwację z kolejnym unikalnym numerem testowym (TEST1, TEST2...),
+     * żeby kolizja numerów nie myliła się z testowaną kolizją miejsc.
+     */
     private static Reservation reservation(Flight flight, Passenger passenger, int seat) {
         Reservation reservation = new Reservation();
         reservation.assignReservationNumber("TEST" + (++numberSequence));

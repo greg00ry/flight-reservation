@@ -16,6 +16,10 @@ class ReservationNumberGeneratorTests {
 
     private final ReservationNumberGenerator generator = new ReservationNumberGenerator();
 
+    /**
+     * Każdy z 1000 wygenerowanych numerów ma 6 znaków i nie zawiera znaków
+     * łatwych do pomylenia: 0, O, 1, I.
+     */
     @Test
     @DisplayName("Generuje 6 znaków bez łatwych do pomylenia (0, O, 1, I)")
     void generatesSixCharactersWithoutAmbiguousOnes() {
@@ -24,6 +28,10 @@ class ReservationNumberGeneratorTests {
         }
     }
 
+    /**
+     * Numery są losowe: wśród 1000 wygenerowanych prawie wszystkie są różne.
+     * Próg 990 zamiast 1000 dopuszcza rzadkie, ale możliwe powtórzenie.
+     */
     @Test
     @DisplayName("Kolejne numery są różne")
     void generatesDifferentNumbers() {

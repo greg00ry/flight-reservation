@@ -5,11 +5,36 @@ import pl.trzaskoma.flight_reservation.model.Reservation;
 
 import java.util.Optional;
 
+/**
+ * Dostęp do rezerwacji w bazie danych.
+ * Podstawowe operacje CRUD (save, findById, findAll, deleteById) dziedziczy z {@link JpaRepository}.
+ * Implementację tworzy Spring Data, a zapytania generuje na podstawie nazw metod.
+ */
 public interface ReservationRepository extends JpaRepository<Reservation, Long> {
 
+    /**
+     * Wyszukuje rezerwację po numerze widocznym dla klienta, np. K7XQ2M.
+     *
+     * @param reservationNumber numer rezerwacji
+     * @return znaleziona rezerwacja lub pusty {@link Optional}, gdy rezerwacja o takim numerze nie istnieje
+     */
     Optional<Reservation> findByReservationNumber(String reservationNumber);
 
+    /**
+     * Sprawdza, czy numer rezerwacji jest już zajęty.
+     * Używane przy generowaniu numeru, żeby nie nadać dwóm rezerwacjom tego samego.
+     *
+     * @param reservationNumber numer rezerwacji
+     * @return {@code true}, jeśli istnieje rezerwacja o takim numerze
+     */
     boolean existsByReservationNumber(String reservationNumber);
 
+    /**
+     * Sprawdza, czy miejsce w danym locie jest już zarezerwowane.
+     *
+     * @param flightId   identyfikator lotu (id z bazy, nie numer lotu)
+     * @param seatNumber numer miejsca
+     * @return {@code true}, jeśli miejsce jest zajęte
+     */
     boolean existsByFlightIdAndSeatNumber(Long flightId, int seatNumber);
 }

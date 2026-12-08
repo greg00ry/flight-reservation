@@ -44,11 +44,18 @@ class ReservationServiceTests {
 
     private ReservationService service;
 
+    /**
+     * Przed każdym testem tworzy serwis z atrapami repozytorium i generatora.
+     */
     @BeforeEach
     void setUp() {
         service = new ReservationService(repository, numberGenerator);
     }
 
+    /**
+     * Poprawna rezerwacja dostaje numer z generatora i zostaje zapisana.
+     * Atrapa repozytorium zwraca przy zapisie ten sam obiekt, który dostała.
+     */
     @Test
     @DisplayName("Tworzy rezerwację i nadaje jej wygenerowany numer")
     void createsReservationWithGeneratedNumber() {
@@ -61,6 +68,9 @@ class ReservationServiceTests {
         verify(repository).save(created);
     }
 
+    /**
+     * Gdy pierwszy wylosowany numer jest zajęty, serwis losuje ponownie i nadaje drugi, wolny numer.
+     */
     @Test
     @DisplayName("Losuje numer ponownie, gdy wylosowany jest już zajęty")
     void retriesWhenGeneratedNumberIsAlreadyUsed() {
@@ -73,6 +83,10 @@ class ReservationServiceTests {
         assertThat(created.getReservationNumber()).isEqualTo("FREE22");
     }
 
+    /**
+     * Gdy generator ciągle zwraca zajęty numer, serwis przerywa po limicie prób
+     * zamiast kręcić się w nieskończonej pętli, a rezerwacja nie jest zapisywana.
+     */
     @Test
     @DisplayName("Przerywa po 5 nieudanych próbach wylosowania wolnego numeru")
     void failsAfterTooManyNumberCollisions() {
@@ -84,6 +98,10 @@ class ReservationServiceTests {
         verify(repository, never()).save(any());
     }
 
+    /**
+     * Rezerwacja zajętego miejsca kończy się wyjątkiem z numerem miejsca i lotu w komunikacie
+     * i nie jest zapisywana.
+     */
     @Test
     @DisplayName("Odrzuca rezerwację zajętego miejsca")
     void rejectsSeatAlreadyTaken() {
@@ -97,6 +115,10 @@ class ReservationServiceTests {
         verify(repository, never()).save(any());
     }
 
+    /**
+     * Numer miejsca musi mieścić się w zakresie 1…liczba miejsc.
+     * Sprawdza obie granice: miejsce 181 w samolocie ze 180 miejscami oraz miejsce 0.
+     */
     @Test
     @DisplayName("Odrzuca numer miejsca spoza zakresu 1…liczba miejsc")
     void rejectsSeatOutsideOfPlane() {
@@ -107,6 +129,9 @@ class ReservationServiceTests {
         verify(repository, never()).save(any());
     }
 
+    /**
+     * Nie można zarezerwować miejsca na lot, którego data wylotu już minęła.
+     */
     @Test
     @DisplayName("Odrzuca rezerwację na lot, który już się odbył")
     void rejectsReservationForDepartedFlight() {
@@ -118,6 +143,9 @@ class ReservationServiceTests {
         verify(repository, never()).save(any());
     }
 
+    /**
+     * Tworzy lot z wylotem za tydzień i 180 miejscami - poprawny do rezerwacji.
+     */
     private static Flight futureFlight() {
         Flight flight = new Flight();
         flight.setId(1L);
@@ -131,6 +159,9 @@ class ReservationServiceTests {
         return flight;
     }
 
+    /**
+     * Tworzy rezerwację wybranego miejsca w podanym locie (bez numeru rezerwacji).
+     */
     private static Reservation reservation(Flight flight, int seat) {
         Reservation reservation = new Reservation();
         reservation.setFlight(flight);
