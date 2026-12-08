@@ -5,6 +5,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pl.trzaskoma.flight_reservation.exception.FlightAlreadyDepartedException;
 import pl.trzaskoma.flight_reservation.exception.InvalidSeatNumberException;
+import pl.trzaskoma.flight_reservation.exception.ReservationNotFoundException;
 import pl.trzaskoma.flight_reservation.exception.SeatAlreadyTakenException;
 import pl.trzaskoma.flight_reservation.model.Flight;
 import pl.trzaskoma.flight_reservation.model.Reservation;
@@ -20,6 +21,7 @@ public class ReservationService {
     private final ReservationRepository reservationRepository;
     private final ArchivedReservationRepository archivedReservationRepository;
     private final ReservationNumberGenerator numberGenerator;
+    private final ArchivedReservationService archivedReservationService;
 
     /**
      * Tworzy rezerwację po sprawdzeniu, czy wybrane miejsce można zarezerwować.
@@ -50,6 +52,20 @@ public class ReservationService {
         // Numer nadajemy dopiero po walidacji, żeby nie losować go dla odrzuconych rezerwacji.
         reservation.assignReservationNumber(generateUniqueNumber());
         return reservationRepository.save(reservation);
+    }
+
+    /**
+     * Anuluje rezerwację. Rezerwacja nie jest usuwana, tylko przenoszona do archiwum,
+     * żeby historia rezerwacji pozostała do odczytu.
+     *
+     * @param id identyfikator rezerwacji
+     * @throws ReservationNotFoundException gdy rezerwacja nie istnieje
+     */
+    @Transactional
+    public void cancel(Long id) {
+        Reservation reservation = reservationRepository.findById(id)
+                .orElseThrow(() -> new ReservationNotFoundException(id));
+        archivedReservationService.archive(reservation);
     }
 
     /**

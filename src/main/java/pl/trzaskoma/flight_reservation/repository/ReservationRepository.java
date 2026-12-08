@@ -3,6 +3,7 @@ package pl.trzaskoma.flight_reservation.repository;
 import org.springframework.data.jpa.repository.JpaRepository;
 import pl.trzaskoma.flight_reservation.model.Reservation;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -37,4 +38,20 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
      * @return {@code true}, jeśli miejsce jest zajęte
      */
     boolean existsByFlightIdAndSeatNumber(Long flightId, int seatNumber);
+
+    /**
+     * Zwraca wszystkie rezerwacje w danym locie.
+     *
+     * @param flightId identyfikator lotu (id z bazy, nie numer lotu)
+     * @return lista rezerwacji (pusta, gdy lot nie ma rezerwacji)
+     */
+    List<Reservation> findByFlightId(Long flightId);
+
+    /**
+     * Zwraca wszystkie rezerwacje pasażera.
+     *
+     * @param passengerId identyfikator pasażera
+     * @return lista rezerwacji (pusta, gdy pasażer nie ma rezerwacji)
+     */
+    List<Reservation> findByPassengerId(Long passengerId);
 }

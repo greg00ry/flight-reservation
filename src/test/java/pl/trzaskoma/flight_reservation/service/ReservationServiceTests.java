@@ -8,6 +8,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import pl.trzaskoma.flight_reservation.exception.FlightAlreadyDepartedException;
 import pl.trzaskoma.flight_reservation.exception.InvalidSeatNumberException;
+import pl.trzaskoma.flight_reservation.exception.ReservationNotFoundException;
 import pl.trzaskoma.flight_reservation.exception.SeatAlreadyTakenException;
 import pl.trzaskoma.flight_reservation.model.Flight;
 import pl.trzaskoma.flight_reservation.model.Passenger;
@@ -17,6 +18,7 @@ import pl.trzaskoma.flight_reservation.repository.ArchivedReservationRepository;
 import pl.trzaskoma.flight_reservation.repository.ReservationRepository;
 
 import java.time.LocalDateTime;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -26,14 +28,14 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Testy jednostkowe logiki biznesowej tworzenia rezerwacji.
+ * Testy jednostkowe logiki biznesowej tworzenia i anulowania rezerwacji.
  * <p>
  * Repozytorium i generator numerów są zastąpione atrapami (Mockito), więc testy działają bez bazy
  * i bez Springa, są szybkie i sprawdzają wyłącznie reguły z {@link ReservationService}.
  * Atrapa generatora pozwala wymusić konkretne numery, np. kolizję, której nie da się
  * powtarzalnie uzyskać przy prawdziwym losowaniu.
  */
-@DisplayName("Serwis rezerwacji: tworzenie rezerwacji")
+@DisplayName("Serwis rezerwacji: tworzenie i anulowanie rezerwacji")
 @ExtendWith(MockitoExtension.class)
 class ReservationServiceTests {
 
@@ -46,14 +48,17 @@ class ReservationServiceTests {
     @Mock
     private ReservationNumberGenerator numberGenerator;
 
+    @Mock
+    private ArchivedReservationService archivedReservationService;
+
     private ReservationService service;
 
     /**
-     * Przed każdym testem tworzy serwis z atrapami repozytoriów i generatora.
+     * Przed każdym testem tworzy serwis z atrapami repozytoriów, generatora i serwisu archiwum.
      */
     @BeforeEach
     void setUp() {
-        service = new ReservationService(repository, archivedRepository, numberGenerator);
+        service = new ReservationService(repository, archivedRepository, numberGenerator, archivedReservationService);
     }
 
     /**
@@ -161,6 +166,35 @@ class ReservationServiceTests {
         assertThatThrownBy(() -> service.create(reservation(flight, 12)))
                 .isInstanceOf(FlightAlreadyDepartedException.class);
         verify(repository, never()).save(any());
+    }
+
+    /**
+     * Anulowanie przenosi rezerwację do archiwum zamiast ją usuwać.
+     */
+    @Test
+    @DisplayName("Anulowanie przenosi rezerwację do archiwum")
+    void cancelArchivesReservation() {
+        Reservation reservation = reservation(futureFlight(), 12);
+        when(repository.findById(1L)).thenReturn(Optional.of(reservation));
+
+        service.cancel(1L);
+
+        verify(archivedReservationService).archive(reservation);
+        verify(repository, never()).delete(any());
+    }
+
+    /**
+     * Anulowanie nieistniejącej rezerwacji kończy się wyjątkiem, a nic nie trafia do archiwum.
+     */
+    @Test
+    @DisplayName("Rzuca wyjątek przy anulowaniu nieistniejącej rezerwacji")
+    void throwsWhenCancellingMissingReservation() {
+        when(repository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.cancel(99L))
+                .isInstanceOf(ReservationNotFoundException.class)
+                .hasMessageContaining("99");
+        verify(archivedReservationService, never()).archive(any());
     }
 
     /**

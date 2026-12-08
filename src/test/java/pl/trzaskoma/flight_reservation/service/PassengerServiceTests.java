@@ -4,6 +4,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import pl.trzaskoma.flight_reservation.exception.PassengerNotFoundException;
@@ -16,6 +17,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -31,14 +33,17 @@ class PassengerServiceTests {
     @Mock
     private PassengerRepository repository;
 
+    @Mock
+    private ArchivedReservationService archivedReservationService;
+
     private PassengerService service;
 
     /**
-     * Przed każdym testem tworzy serwis z atrapą repozytorium.
+     * Przed każdym testem tworzy serwis z atrapami repozytorium i serwisu archiwum.
      */
     @BeforeEach
     void setUp() {
-        service = new PassengerService(repository);
+        service = new PassengerService(repository, archivedReservationService);
     }
 
     /**
@@ -128,16 +133,19 @@ class PassengerServiceTests {
     }
 
     /**
-     * Istniejący pasażer jest usuwany z repozytorium.
+     * Przed usunięciem pasażera jego rezerwacje są przenoszone do archiwum - w tej kolejności,
+     * bo baza nie pozwala usunąć pasażera, na którego wskazują rezerwacje.
      */
     @Test
-    @DisplayName("Usuwa istniejącego pasażera")
+    @DisplayName("Archiwizuje rezerwacje pasażera, a potem usuwa pasażera")
     void deletesPassenger() {
         when(repository.existsById(1L)).thenReturn(true);
 
         service.delete(1L);
 
-        verify(repository).deleteById(1L);
+        InOrder order = inOrder(archivedReservationService, repository);
+        order.verify(archivedReservationService).archiveByPassenger(1L);
+        order.verify(repository).deleteById(1L);
     }
 
     /**

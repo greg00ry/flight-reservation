@@ -17,6 +17,7 @@ import java.util.List;
 public class PassengerService {
 
     private final PassengerRepository passengerRepository;
+    private final ArchivedReservationService archivedReservationService;
 
     /**
      * Zapisuje nowego pasażera.
@@ -73,7 +74,7 @@ public class PassengerService {
     }
 
     /**
-     * Usuwa pasażera.
+     * Usuwa pasażera. Jego rezerwacje są wcześniej przenoszone do archiwum.
      *
      * @param id identyfikator pasażera do usunięcia
      * @throws PassengerNotFoundException gdy pasażer nie istnieje
@@ -83,6 +84,8 @@ public class PassengerService {
         if (!passengerRepository.existsById(id)) {
             throw new PassengerNotFoundException(id);
         }
+        // Najpierw archiwum: baza nie pozwoli usunąć pasażera, na którego wskazują rezerwacje.
+        archivedReservationService.archiveByPassenger(id);
         passengerRepository.deleteById(id);
     }
 }

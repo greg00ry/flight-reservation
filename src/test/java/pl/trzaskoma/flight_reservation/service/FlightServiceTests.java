@@ -4,6 +4,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import pl.trzaskoma.flight_reservation.exception.FlightNotFoundException;
@@ -18,6 +19,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -33,14 +35,17 @@ class FlightServiceTests {
     @Mock
     private FlightRepository repository;
 
+    @Mock
+    private ArchivedReservationService archivedReservationService;
+
     private FlightService service;
 
     /**
-     * Przed każdym testem tworzy serwis z atrapą repozytorium.
+     * Przed każdym testem tworzy serwis z atrapami repozytorium i serwisu archiwum.
      */
     @BeforeEach
     void setUp() {
-        service = new FlightService(repository);
+        service = new FlightService(repository, archivedReservationService);
     }
 
     /**
@@ -139,16 +144,19 @@ class FlightServiceTests {
     }
 
     /**
-     * Istniejący lot jest usuwany z repozytorium.
+     * Przed usunięciem lotu jego rezerwacje są przenoszone do archiwum - w tej kolejności,
+     * bo baza nie pozwala usunąć lotu, na który wskazują rezerwacje.
      */
     @Test
-    @DisplayName("Usuwa istniejący lot")
+    @DisplayName("Archiwizuje rezerwacje lotu, a potem usuwa lot")
     void deletesFlight() {
         when(repository.existsById(1L)).thenReturn(true);
 
         service.delete(1L);
 
-        verify(repository).deleteById(1L);
+        InOrder order = inOrder(archivedReservationService, repository);
+        order.verify(archivedReservationService).archiveByFlight(1L);
+        order.verify(repository).deleteById(1L);
     }
 
     /**
