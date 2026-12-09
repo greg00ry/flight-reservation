@@ -15,8 +15,8 @@ import java.time.LocalDateTime;
  */
 public record FlightRequest(
         @NotBlank @Pattern(regexp = "^[A-Z0-9]{2}\\d{1,4}[A-Z]?$") String flightNumber,
-        @NotBlank @Size(max = 100) String departure,
-        @NotBlank @Size(max = 100) String arrival,
+        @NotBlank @Size(max = 100) @Pattern(regexp = Flight.PLACE_PATTERN) String departure,
+        @NotBlank @Size(max = 100) @Pattern(regexp = Flight.PLACE_PATTERN) String arrival,
         @NotNull LocalDateTime departureTime,
         @Positive int durationMinutes,
         @NotNull TripType tripType,

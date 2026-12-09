@@ -10,8 +10,8 @@ import pl.trzaskoma.flight_reservation.model.Passenger;
  * Dane pasażera przesyłane przez klienta API przy tworzeniu i zmianie pasażera.
  */
 public record PassengerRequest(
-        @NotBlank @Size(max = 50) String firstName,
-        @NotBlank @Size(max = 50) String lastName,
+        @NotBlank @Size(max = 50) @Pattern(regexp = Passenger.NAME_PATTERN) String firstName,
+        @NotBlank @Size(max = 50) @Pattern(regexp = Passenger.NAME_PATTERN) String lastName,
         @NotBlank @Email String email,
         @NotBlank @Pattern(regexp = "^\\+?\\d{9,15}$") String phoneNumber) {
 

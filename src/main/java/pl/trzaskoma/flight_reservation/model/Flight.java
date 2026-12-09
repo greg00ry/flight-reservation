@@ -19,6 +19,12 @@ import java.time.LocalDateTime;
 @Table(name = "flights")
 public class Flight {
 
+    /**
+     * Nazwa miejsca wylotu/przylotu: zaczyna się od litery, dalej litery (także polskie), spacje,
+     * kropki, myślniki i nawiasy, np. "Warszawa (WAW)", "Bielsko-Biała". Odrzuca m.in. same cyfry.
+     */
+    public static final String PLACE_PATTERN = "^\\p{L}[\\p{L} .()-]*$";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -31,11 +37,13 @@ public class Flight {
 
     @NotBlank
     @Size(max = 100)
+    @Pattern(regexp = PLACE_PATTERN)
     @Column(nullable = false, length = 100)
     private String departure;
 
     @NotBlank
     @Size(max = 100)
+    @Pattern(regexp = PLACE_PATTERN)
     @Column(nullable = false, length = 100)
     private String arrival;
 

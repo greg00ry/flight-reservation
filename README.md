@@ -133,7 +133,18 @@ Relacje z lotem i pasażerem mają `fetch = FetchType.LAZY`, więc powiązane ob
 
 ### Pasażer
 
-- Walidacja danych: imię i nazwisko niepuste, poprawny format emaila, telefon jako opcjonalny `+` i 9–15 cyfr.
+- Walidacja danych: imię i nazwisko zaczynają się od litery i zawierają tylko litery, spacje, myślniki i apostrofy; poprawny format emaila; telefon jako opcjonalny `+` i 9–15 cyfr.
+
+#### Pasażer a użytkownik: email może się powtarzać
+
+W pełnym systemie rezerwacji rozdzieliłbym dwa pojęcia:
+
+- **użytkownika (kupującego)**: osobę z kontem, która kupuje bilety i dostaje potwierdzenia,
+- **pasażera**: osobę, która leci.
+
+Jeden kupujący może kupić bilety dla kilku pasażerów, np. rodzic dla całej rodziny.
+
+Zadanie definiuje tylko pasażera i nie obejmuje kont ani logowania, dlatego `Passenger` łączy obie role. Email pasażera jest traktowany jako **adres kontaktowy do spraw rezerwacji**, a nie identyfikator osoby, i **nie jest unikalny**: gdy jedna osoba kupuje bilety dla rodziny, wszyscy pasażerowie mogą mieć jej adres, a potwierdzenia trafią do kupującego.
 
 ### Encje i Lombok
 
