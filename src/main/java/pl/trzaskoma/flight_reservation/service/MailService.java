@@ -76,6 +76,32 @@ public class MailService {
     }
 
     /**
+     * Potwierdza pasażerowi anulowanie rezerwacji.
+     * Przyjmuje wpis z archiwum z tego samego powodu co {@link #sendFlightCancelled(ArchivedReservation)}:
+     * w chwili wysyłki rezerwacja jest już usunięta z aktywnych.
+     *
+     * @param archivedReservation zarchiwizowana, anulowana rezerwacja
+     */
+    public void sendReservationCancelled(ArchivedReservation archivedReservation) {
+        send(archivedReservation.getPassengerEmail(),
+                "Anulowanie rezerwacji " + archivedReservation.getReservationNumber(),
+                """
+                Dzień dobry %s,
+
+                potwierdzamy anulowanie rezerwacji.
+
+                Numer rezerwacji: %s
+                Numer lotu: %s
+                Trasa: %s - %s
+                Data wylotu: %s
+                Miejsce: %d
+                """.formatted(archivedReservation.getPassengerFirstName(), archivedReservation.getReservationNumber(),
+                        archivedReservation.getFlightNumber(), archivedReservation.getDeparture(),
+                        archivedReservation.getArrival(), format(archivedReservation.getDepartureTime()),
+                        archivedReservation.getSeatNumber()));
+    }
+
+    /**
      * Informuje pasażera, że dane jego lotu zostały zmienione (np. data wylotu, miejsce wylotu lub przylotu).
      *
      * @param reservation rezerwacja w zmienionym locie

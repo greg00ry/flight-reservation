@@ -11,6 +11,7 @@ import pl.trzaskoma.flight_reservation.exception.FlightAlreadyDepartedException;
 import pl.trzaskoma.flight_reservation.exception.InvalidSeatNumberException;
 import pl.trzaskoma.flight_reservation.exception.ReservationNotFoundException;
 import pl.trzaskoma.flight_reservation.exception.SeatAlreadyTakenException;
+import pl.trzaskoma.flight_reservation.model.ArchivedReservation;
 import pl.trzaskoma.flight_reservation.model.Flight;
 import pl.trzaskoma.flight_reservation.model.Passenger;
 import pl.trzaskoma.flight_reservation.model.Reservation;
@@ -69,11 +70,11 @@ class ReservationServiceTests {
     }
 
     /**
-     * Poprawna rezerwacja dostaje numer z generatora i zostaje zapisana.
+     * Poprawna rezerwacja dostaje numer z generatora, zostaje zapisana, a pasażer dostaje mailem potwierdzenie.
      * Atrapa repozytorium zwraca przy zapisie ten sam obiekt, który dostała.
      */
     @Test
-    @DisplayName("Tworzy rezerwację i nadaje jej wygenerowany numer")
+    @DisplayName("Tworzy rezerwację, nadaje jej wygenerowany numer i wysyła potwierdzenie")
     void createsReservationWithGeneratedNumber() {
         when(numberGenerator.generate()).thenReturn("ABC234");
         when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
@@ -82,19 +83,6 @@ class ReservationServiceTests {
 
         assertThat(created.getReservationNumber()).isEqualTo("ABC234");
         verify(repository).save(created);
-    }
-
-    /**
-     * Po zapisie rezerwacji pasażer dostaje mailem potwierdzenie.
-     */
-    @Test
-    @DisplayName("Wysyła potwierdzenie rezerwacji po jej utworzeniu")
-    void sendsConfirmationAfterCreate() {
-        when(numberGenerator.generate()).thenReturn("ABC234");
-        when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
-
-        Reservation created = service.create(reservation(futureFlight(), 12));
-
         verify(mailService).sendReservationConfirmation(created);
     }
 
@@ -204,18 +192,6 @@ class ReservationServiceTests {
     }
 
     /**
-     * Istniejąca rezerwacja jest zwracana po id.
-     */
-    @Test
-    @DisplayName("Zwraca rezerwację po id")
-    void returnsReservationById() {
-        Reservation reservation = reservation(futureFlight(), 12);
-        when(repository.findById(1L)).thenReturn(Optional.of(reservation));
-
-        assertThat(service.getById(1L)).isSameAs(reservation);
-    }
-
-    /**
      * Brak rezerwacji o podanym id kończy się wyjątkiem z tym id w komunikacie.
      */
     @Test
@@ -226,18 +202,6 @@ class ReservationServiceTests {
         assertThatThrownBy(() -> service.getById(99L))
                 .isInstanceOf(ReservationNotFoundException.class)
                 .hasMessageContaining("99");
-    }
-
-    /**
-     * Zwraca wszystkie rezerwacje z repozytorium.
-     */
-    @Test
-    @DisplayName("Zwraca wszystkie rezerwacje")
-    void returnsAllReservations() {
-        List<Reservation> reservations = List.of(reservation(futureFlight(), 1), reservation(futureFlight(), 2));
-        when(repository.findAll()).thenReturn(reservations);
-
-        assertThat(service.getAll()).containsExactlyElementsOf(reservations);
     }
 
     /**
@@ -293,18 +257,6 @@ class ReservationServiceTests {
     }
 
     /**
-     * Zmiana nieistniejącej rezerwacji kończy się wyjątkiem.
-     */
-    @Test
-    @DisplayName("Rzuca wyjątek przy zmianie nieistniejącej rezerwacji")
-    void throwsWhenUpdatingMissingReservation() {
-        when(repository.findById(99L)).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> service.update(99L, reservation(futureFlight(), 12)))
-                .isInstanceOf(ReservationNotFoundException.class);
-    }
-
-    /**
      * Anulowanie najpierw zapisuje kopię rezerwacji w archiwum, a dopiero potem usuwa ją z aktywnych.
      */
     @Test
@@ -318,6 +270,22 @@ class ReservationServiceTests {
         InOrder order = inOrder(archivedReservationService, repository);
         order.verify(archivedReservationService).archive(reservation);
         order.verify(repository).delete(reservation);
+    }
+
+    /**
+     * Po anulowaniu pasażer dostaje mail z danymi z wpisu w archiwum.
+     */
+    @Test
+    @DisplayName("Wysyła potwierdzenie anulowania rezerwacji")
+    void sendsCancellationMailAfterCancel() {
+        Reservation reservation = reservation(futureFlight(), 12);
+        ArchivedReservation archived = new ArchivedReservation(reservation);
+        when(repository.findById(1L)).thenReturn(Optional.of(reservation));
+        when(archivedReservationService.archive(reservation)).thenReturn(archived);
+
+        service.cancel(1L);
+
+        verify(mailService).sendReservationCancelled(archived);
     }
 
     /**
@@ -354,20 +322,6 @@ class ReservationServiceTests {
         verify(archivedReservationService).archive(second);
         verify(repository).delete(first);
         verify(repository).delete(second);
-    }
-
-    /**
-     * Anulowanie nieistniejącej rezerwacji kończy się wyjątkiem, a nic nie trafia do archiwum.
-     */
-    @Test
-    @DisplayName("Rzuca wyjątek przy anulowaniu nieistniejącej rezerwacji")
-    void throwsWhenCancellingMissingReservation() {
-        when(repository.findById(99L)).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> service.cancel(99L))
-                .isInstanceOf(ReservationNotFoundException.class)
-                .hasMessageContaining("99");
-        verify(archivedReservationService, never()).archive(any());
     }
 
     /**

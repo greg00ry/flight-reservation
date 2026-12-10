@@ -131,14 +131,15 @@ public class ReservationService {
 
     /**
      * Anuluje rezerwację. Rezerwacja nie znika bez śladu, tylko jest przenoszona do archiwum,
-     * żeby historia rezerwacji pozostała do odczytu.
+     * żeby historia rezerwacji pozostała do odczytu. Pasażer dostaje mail z potwierdzeniem anulowania.
      *
      * @param id identyfikator rezerwacji
      * @throws ReservationNotFoundException gdy rezerwacja nie istnieje
      */
     @Transactional
     public void cancel(Long id) {
-        archiveAndDelete(getById(id));
+        ArchivedReservation archived = archiveAndDelete(getById(id));
+        mailService.sendReservationCancelled(archived);
     }
 
     /**

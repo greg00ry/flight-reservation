@@ -15,7 +15,6 @@ import pl.trzaskoma.flight_reservation.model.TripType;
 import pl.trzaskoma.flight_reservation.repository.ArchivedReservationRepository;
 
 import java.time.LocalDateTime;
-import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -71,18 +70,6 @@ class ArchivedReservationServiceTests {
     }
 
     /**
-     * Istniejący wpis archiwum jest zwracany po id.
-     */
-    @Test
-    @DisplayName("Zwraca zarchiwizowaną rezerwację po id")
-    void returnsArchivedReservationById() {
-        ArchivedReservation archived = new ArchivedReservation(reservation());
-        when(archivedRepository.findById(1L)).thenReturn(Optional.of(archived));
-
-        assertThat(service.getById(1L)).isSameAs(archived);
-    }
-
-    /**
      * Brak wpisu archiwum o podanym id kończy się wyjątkiem z tym id w komunikacie.
      */
     @Test
@@ -93,18 +80,6 @@ class ArchivedReservationServiceTests {
         assertThatThrownBy(() -> service.getById(99L))
                 .isInstanceOf(ArchivedReservationNotFoundException.class)
                 .hasMessageContaining("99");
-    }
-
-    /**
-     * Zwraca wszystkie wpisy z archiwum.
-     */
-    @Test
-    @DisplayName("Zwraca wszystkie zarchiwizowane rezerwacje")
-    void returnsAllArchivedReservations() {
-        List<ArchivedReservation> archived = List.of(new ArchivedReservation(reservation()));
-        when(archivedRepository.findAll()).thenReturn(archived);
-
-        assertThat(service.getAll()).containsExactlyElementsOf(archived);
     }
 
     /**

@@ -22,7 +22,7 @@
 | GET | `/reservations/{id}` | jedna rezerwacja |
 | POST | `/reservations` | nowa rezerwacja (mail z potwierdzeniem) |
 | PUT | `/reservations/{id}` | zmiana lotu, pasażera lub miejsca |
-| DELETE | `/reservations/{id}` | anulowanie rezerwacji (→ archiwum) |
+| DELETE | `/reservations/{id}` | anulowanie rezerwacji (→ archiwum, mail z potwierdzeniem) |
 | GET | `/archived-reservations` | lista zarchiwizowanych rezerwacji |
 | GET | `/archived-reservations/{id}` | jedna zarchiwizowana rezerwacja |
 
@@ -214,7 +214,9 @@ Ciało żądania jak w `POST`. Pozwala zmienić lot, pasażera lub miejsce, a nu
 | `422` | miejsce spoza zakresu albo lot już się odbył |
 
 ### `DELETE /reservations/{id}`
-Anuluje rezerwację. Rezerwacja **nie jest kasowana**, tylko przenoszona do archiwum. Nie wysyła maila.
+Anuluje rezerwację. Rezerwacja **nie jest kasowana**, tylko przenoszona do archiwum.
+
+**Efekt uboczny:** pasażer dostaje maila **„Anulowanie rezerwacji”** z numerem rezerwacji, numerem lotu i datą wylotu.
 
 Zwraca `204` albo `404`.
 
@@ -292,6 +294,7 @@ Błąd walidacji dodatkowo zawiera listę błędnych pól:
 | `PUT /flights/{id}` | zmiana w locie (do wszystkich pasażerów lotu) |
 | `PUT /flights/{id}` ze zmniejszeniem liczby miejsc | wymagana zmiana miejsca (do pasażerów spoza nowego zakresu) |
 | `DELETE /flights/{id}` | odwołanie lotu |
+| `DELETE /reservations/{id}` | potwierdzenie anulowania rezerwacji |
 
 Lokalnie maile odbiera Mailpit (`localhost:1025`, podgląd w przeglądarce: `http://localhost:8025`):
 ```bash

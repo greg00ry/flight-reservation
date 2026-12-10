@@ -89,6 +89,20 @@ class MailServiceTests {
     }
 
     /**
+     * Mail o anulowaniu rezerwacji korzysta z danych z archiwum, bo rezerwacja jest już usunięta.
+     */
+    @Test
+    @DisplayName("Mail o anulowaniu rezerwacji korzysta z danych z archiwum")
+    void reservationCancelledMailUsesArchivedData() {
+        service.sendReservationCancelled(new ArchivedReservation(reservation()));
+
+        SimpleMailMessage message = sentMessage();
+        assertThat(message.getTo()).containsExactly("jan.kowalski@example.com");
+        assertThat(message.getSubject()).isEqualTo("Anulowanie rezerwacji K7XQ2M");
+        assertThat(message.getText()).contains("K7XQ2M", "LO123", "15.03.2027 10:30");
+    }
+
+    /**
      * Mail o zmianie lotu podaje aktualne dane lotu.
      */
     @Test

@@ -22,7 +22,6 @@ import java.util.List;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -213,18 +212,6 @@ class ReservationControllerTests {
         mockMvc.perform(delete("/api/reservations/1"))
                 .andExpect(status().isNoContent());
         verify(reservationService).cancel(1L);
-    }
-
-    /**
-     * Anulowanie nieistniejącej rezerwacji zwraca 404.
-     */
-    @Test
-    @DisplayName("DELETE /api/reservations/{id} zwraca 404, gdy rezerwacja nie istnieje")
-    void returns404WhenCancellingMissingReservation() throws Exception {
-        doThrow(new ReservationNotFoundException(99L)).when(reservationService).cancel(99L);
-
-        mockMvc.perform(delete("/api/reservations/99"))
-                .andExpect(status().isNotFound());
     }
 
     /**

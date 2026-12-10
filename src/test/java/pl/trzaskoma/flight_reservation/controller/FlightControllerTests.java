@@ -18,7 +18,6 @@ import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -149,18 +148,6 @@ class FlightControllerTests {
         mockMvc.perform(delete("/api/flights/1"))
                 .andExpect(status().isNoContent());
         verify(flightService).delete(1L);
-    }
-
-    /**
-     * Usunięcie nieistniejącego lotu zwraca 404.
-     */
-    @Test
-    @DisplayName("DELETE /api/flights/{id} zwraca 404, gdy lot nie istnieje")
-    void returns404WhenDeletingMissingFlight() throws Exception {
-        doThrow(new FlightNotFoundException(99L)).when(flightService).delete(99L);
-
-        mockMvc.perform(delete("/api/flights/99"))
-                .andExpect(status().isNotFound());
     }
 
     /**

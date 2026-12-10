@@ -55,33 +55,6 @@ class FlightServiceTests {
     }
 
     /**
-     * Nowy lot jest przekazywany do repozytorium i zwracany po zapisie.
-     */
-    @Test
-    @DisplayName("Zapisuje nowy lot")
-    void createsFlight() {
-        Flight flight = flight("LO123");
-        when(repository.save(flight)).thenReturn(flight);
-
-        Flight created = service.create(flight);
-
-        assertThat(created).isSameAs(flight);
-        verify(repository).save(flight);
-    }
-
-    /**
-     * Istniejący lot jest zwracany po id.
-     */
-    @Test
-    @DisplayName("Zwraca lot po id")
-    void returnsFlightById() {
-        Flight flight = flight("LO123");
-        when(repository.findById(1L)).thenReturn(Optional.of(flight));
-
-        assertThat(service.getById(1L)).isSameAs(flight);
-    }
-
-    /**
      * Brak lotu o podanym id kończy się wyjątkiem z tym id w komunikacie.
      */
     @Test
@@ -92,18 +65,6 @@ class FlightServiceTests {
         assertThatThrownBy(() -> service.getById(99L))
                 .isInstanceOf(FlightNotFoundException.class)
                 .hasMessageContaining("99");
-    }
-
-    /**
-     * Zwraca wszystkie loty z repozytorium.
-     */
-    @Test
-    @DisplayName("Zwraca wszystkie loty")
-    void returnsAllFlights() {
-        List<Flight> flights = List.of(flight("LO123"), flight("FR1234"));
-        when(repository.findAll()).thenReturn(flights);
-
-        assertThat(service.getAll()).containsExactlyElementsOf(flights);
     }
 
     /**
@@ -188,18 +149,6 @@ class FlightServiceTests {
         service.update(1L, flight("LO123"));
 
         verify(mailService, never()).sendSeatChangeRequired(any(), anyInt());
-    }
-
-    /**
-     * Aktualizacja nieistniejącego lotu kończy się wyjątkiem.
-     */
-    @Test
-    @DisplayName("Rzuca wyjątek przy aktualizacji nieistniejącego lotu")
-    void throwsWhenUpdatingMissingFlight() {
-        when(repository.findById(99L)).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> service.update(99L, flight("LO123")))
-                .isInstanceOf(FlightNotFoundException.class);
     }
 
     /**

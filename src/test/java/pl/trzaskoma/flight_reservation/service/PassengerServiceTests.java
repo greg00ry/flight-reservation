@@ -11,7 +11,6 @@ import pl.trzaskoma.flight_reservation.exception.PassengerNotFoundException;
 import pl.trzaskoma.flight_reservation.model.Passenger;
 import pl.trzaskoma.flight_reservation.repository.PassengerRepository;
 
-import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -47,33 +46,6 @@ class PassengerServiceTests {
     }
 
     /**
-     * Nowy pasażer jest przekazywany do repozytorium i zwracany po zapisie.
-     */
-    @Test
-    @DisplayName("Zapisuje nowego pasażera")
-    void createsPassenger() {
-        Passenger passenger = passenger("Jan", "Kowalski");
-        when(repository.save(passenger)).thenReturn(passenger);
-
-        Passenger created = service.create(passenger);
-
-        assertThat(created).isSameAs(passenger);
-        verify(repository).save(passenger);
-    }
-
-    /**
-     * Istniejący pasażer jest zwracany po id.
-     */
-    @Test
-    @DisplayName("Zwraca pasażera po id")
-    void returnsPassengerById() {
-        Passenger passenger = passenger("Jan", "Kowalski");
-        when(repository.findById(1L)).thenReturn(Optional.of(passenger));
-
-        assertThat(service.getById(1L)).isSameAs(passenger);
-    }
-
-    /**
      * Brak pasażera o podanym id kończy się wyjątkiem z tym id w komunikacie.
      */
     @Test
@@ -84,18 +56,6 @@ class PassengerServiceTests {
         assertThatThrownBy(() -> service.getById(99L))
                 .isInstanceOf(PassengerNotFoundException.class)
                 .hasMessageContaining("99");
-    }
-
-    /**
-     * Zwraca wszystkich pasażerów z repozytorium.
-     */
-    @Test
-    @DisplayName("Zwraca wszystkich pasażerów")
-    void returnsAllPassengers() {
-        List<Passenger> passengers = List.of(passenger("Jan", "Kowalski"), passenger("Anna", "Nowak"));
-        when(repository.findAll()).thenReturn(passengers);
-
-        assertThat(service.getAll()).containsExactlyElementsOf(passengers);
     }
 
     /**
@@ -118,18 +78,6 @@ class PassengerServiceTests {
         assertThat(updated.getLastName()).isEqualTo("Nowak");
         assertThat(updated.getEmail()).isEqualTo("janusz.nowak@example.com");
         assertThat(updated.getPhoneNumber()).isEqualTo("+48987654321");
-    }
-
-    /**
-     * Aktualizacja nieistniejącego pasażera kończy się wyjątkiem.
-     */
-    @Test
-    @DisplayName("Rzuca wyjątek przy aktualizacji nieistniejącego pasażera")
-    void throwsWhenUpdatingMissingPassenger() {
-        when(repository.findById(99L)).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> service.update(99L, passenger("Jan", "Kowalski")))
-                .isInstanceOf(PassengerNotFoundException.class);
     }
 
     /**

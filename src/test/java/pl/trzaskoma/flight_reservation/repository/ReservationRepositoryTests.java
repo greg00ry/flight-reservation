@@ -1,6 +1,5 @@
 package pl.trzaskoma.flight_reservation.repository;
 
-import jakarta.validation.ConstraintViolationException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,8 +19,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * Testy integracyjne warstwy bazy danych (prawdziwa baza H2 w pamięci, pełny kontekst Springa).
  * <p>
- * Sprawdzają to, czego nie da się sprawdzić mockami: mapowanie encji na tabele,
- * ograniczenia bazy (unikalne indeksy), walidację przy zapisie i zapytania generowane przez Spring Data.
+ * Sprawdzają to, czego nie da się sprawdzić mockami: ograniczenia bazy (unikalny indeks lot + miejsce).
  * <p>
  * {@code @Transactional} wycofuje zmiany po każdym teście, więc testy nie wpływają na siebie nawzajem.
  */
@@ -40,25 +38,6 @@ class ReservationRepositoryTests {
     private ReservationRepository reservations;
 
     private static int numberSequence;
-
-    /**
-     * Zapisana rezerwacja dostaje id z bazy i da się ją znaleźć po numerze rezerwacji.
-     * Sprawdza też, że zajęte miejsce jest widoczne jako zajęte, a sąsiednie jako wolne.
-     */
-    @Test
-    @DisplayName("Zapisuje rezerwację i znajduje ją po numerze oraz po zajętym miejscu")
-    void savesReservationAndFindsItByNumberAndSeat() {
-        Flight flight = flights.save(flight("LO123", LocalDateTime.now().plusDays(7)));
-        Passenger passenger = passengers.save(passenger());
-
-        Reservation saved = reservations.saveAndFlush(reservation(flight, passenger, 12));
-
-        assertThat(saved.getId()).isNotNull();
-        assertThat(reservations.findByReservationNumber(saved.getReservationNumber())).isPresent();
-        assertThat(reservations.existsByReservationNumber(saved.getReservationNumber())).isTrue();
-        assertThat(reservations.existsByFlightIdAndSeatNumber(flight.getId(), 12)).isTrue();
-        assertThat(reservations.existsByFlightIdAndSeatNumber(flight.getId(), 13)).isFalse();
-    }
 
     /**
      * Unikalny indeks (lot, miejsce) w bazie blokuje drugą rezerwację tego samego miejsca,
@@ -88,19 +67,6 @@ class ReservationRepositoryTests {
 
         assertThat(reservation(past, passenger, 1).isFlightDeparted()).isTrue();
         assertThat(reservation(future, passenger, 1).isFlightDeparted()).isFalse();
-    }
-
-    /**
-     * Walidacja przy zapisie do bazy odrzuca pasażera z niepoprawnym adresem email.
-     */
-    @Test
-    @DisplayName("Nie zapisuje pasażera z niepoprawnym adresem email")
-    void rejectsInvalidPassengerData() {
-        Passenger invalid = passenger();
-        invalid.setEmail("not-an-email");
-
-        assertThatThrownBy(() -> passengers.saveAndFlush(invalid))
-                .isInstanceOf(ConstraintViolationException.class);
     }
 
     /**

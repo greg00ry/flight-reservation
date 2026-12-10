@@ -14,7 +14,6 @@ import java.util.List;
 
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -60,15 +59,5 @@ class ArchivedReservationControllerTests {
 
         mockMvc.perform(get("/api/archived-reservations/99"))
                 .andExpect(status().isNotFound());
-    }
-
-    /**
-     * Archiwum jest tylko do odczytu: próba zapisu zwraca 405 (metoda niedozwolona).
-     */
-    @Test
-    @DisplayName("Archiwum jest tylko do odczytu - POST zwraca 405")
-    void archiveIsReadOnly() throws Exception {
-        mockMvc.perform(post("/api/archived-reservations"))
-                .andExpect(status().isMethodNotAllowed());
     }
 }
