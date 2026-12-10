@@ -12,11 +12,13 @@ import pl.trzaskoma.flight_reservation.exception.FlightNotFoundException;
 import pl.trzaskoma.flight_reservation.exception.InvalidSeatNumberException;
 import pl.trzaskoma.flight_reservation.exception.ReservationNotFoundException;
 import pl.trzaskoma.flight_reservation.exception.SeatAlreadyTakenException;
+import pl.trzaskoma.flight_reservation.model.Flight;
 import pl.trzaskoma.flight_reservation.model.Reservation;
 import pl.trzaskoma.flight_reservation.service.FlightService;
 import pl.trzaskoma.flight_reservation.service.PassengerService;
 import pl.trzaskoma.flight_reservation.service.ReservationService;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -223,13 +225,17 @@ class ReservationControllerTests {
     }
 
     /**
-     * Tworzy rezerwację K7XQ2M miejsca 12 w locie LO123 (wylot w 2027) dla Jana Kowalskiego.
+     * Tworzy rezerwację K7XQ2M miejsca 12 w locie LO123 dla Jana Kowalskiego.
+     * Wylot jest liczony od teraz (za tydzień), a nie wpisany na sztywno,
+     * żeby {@code flightDeparted: false} było prawdą niezależnie od dnia uruchomienia testów.
      */
     static Reservation reservation() {
+        Flight flight = FlightControllerTests.flight(1L);
+        flight.setDepartureTime(LocalDateTime.now().plusDays(7));
         Reservation reservation = new Reservation();
         reservation.setId(1L);
         reservation.assignReservationNumber("K7XQ2M");
-        reservation.setFlight(FlightControllerTests.flight(1L));
+        reservation.setFlight(flight);
         reservation.setPassenger(PassengerControllerTests.passenger(1L));
         reservation.setSeatNumber(12);
         return reservation;

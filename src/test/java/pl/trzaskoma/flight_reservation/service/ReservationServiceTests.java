@@ -178,6 +178,21 @@ class ReservationServiceTests {
     }
 
     /**
+     * Skrajne miejsca samolotu (pierwsze i ostatnie) są poprawne.
+     * Pilnuje granic zakresu: pomyłka {@code >=} zamiast {@code >} zablokowałaby ostatnie miejsce,
+     * a test miejsca 181 by jej nie wyłapał.
+     */
+    @Test
+    @DisplayName("Pozwala zarezerwować pierwsze i ostatnie miejsce w samolocie")
+    void allowsFirstAndLastSeat() {
+        when(numberGenerator.generate()).thenReturn("ABC234", "ABC235");
+        when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        assertThat(service.create(reservation(futureFlight(), 1)).getSeatNumber()).isEqualTo(1);
+        assertThat(service.create(reservation(futureFlight(), 180)).getSeatNumber()).isEqualTo(180);
+    }
+
+    /**
      * Nie można zarezerwować miejsca na lot, którego data wylotu już minęła.
      */
     @Test
