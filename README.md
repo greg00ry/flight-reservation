@@ -22,7 +22,14 @@ Maile lokalnie odbiera Mailpit. Najprościej uruchomić go w Dockerze:
 docker run -d --rm --name mailpit -p 8025:8025 -p 1025:1025 axllent/mailpit
 ```
 
-Wysłane maile widać w przeglądarce pod `http://localhost:8025`. Bez Mailpita aplikacja też działa, tylko błąd wysyłki maila trafi do logów.
+Porty muszą być dokładnie takie:
+
+- `1025` to port SMTP, na który aplikacja wysyła maile (ustawiony w `application.properties` jako `spring.mail.port`),
+- `8025` to strona, na której widać maile: `http://localhost:8025`.
+
+Mailpit pokazuje tylko maile wysłane wtedy, gdy był uruchomiony. Trzyma je w pamięci, więc po zatrzymaniu kontenera znikają.
+
+Bez Mailpita aplikacja też działa, tylko błąd wysyłki maila trafi do logów.
 
 Uruchomienie aplikacji (port 8080):
 
